@@ -1,0 +1,21 @@
+[package]
+name = "dee-ndjson"
+version = "0.1.0"
+edition = "2021"
+autobins = false
+description = "Zero-dependency pure-Rust parallel NDJSON/JSONL telemetry query, schema drift, exact percentile, and Z-score/MAD anomaly engine for native CLI and <25 KiB no_std WASM"
+license = "MIT"
+repository = "https://github.com/deeflect/dee-ink"
+homepage = "https://dee.ink"
+authors = ["Dee <dee@deeflect.com>"]
+
+[lib]
+name = "dee_ndjson"
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "dee-ndjson"
+path = "src/main.rs"
+
+[dependencies]

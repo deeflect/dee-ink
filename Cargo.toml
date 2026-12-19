@@ -34,4 +34,8 @@ members = [
     "crates/dee-wiki",
     "crates/dee-crosspost",
     "crates/dee-ebay",
+    "crates/dee-faststart",
+    "crates/dee-ndjson",
+    "crates/dee-pkg",
+    "crates/dee-regex",
 ]

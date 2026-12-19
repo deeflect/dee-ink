@@ -1,0 +1,21 @@
+[package]
+name = "dee-pkg"
+version = "0.2.0"
+edition = "2021"
+autobins = false
+description = "Zero-dependency pure-Rust multi-ecosystem lockfile SBOM, duplicate-version, license-trap, and supply-chain X-Ray for package-lock.json, pnpm-lock.yaml (v6/v9), Cargo.lock, bun.lock, uv.lock, and requirements.txt"
+license = "MIT"
+repository = "https://github.com/deeflect/dee-ink"
+homepage = "https://dee.ink"
+authors = ["Dee <dee@deeflect.com>"]
+
+[lib]
+name = "dee_pkg"
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "dee-pkg"
+path = "src/main.rs"
+
+[dependencies]

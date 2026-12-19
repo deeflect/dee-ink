@@ -1,0 +1,21 @@
+[package]
+name = "dee-regex"
+version = "0.1.0"
+edition = "2021"
+autobins = false
+description = "Zero-dependency pure-Rust linear-time Thompson-NFA/PikeVM regex engine, static ReDoS catastrophic-backtracking auditor, and SVG Railroad/NFA visualizer for native CLI and <25 KiB no_std WASM"
+license = "MIT"
+repository = "https://github.com/deeflect/dee-ink"
+homepage = "https://dee.ink"
+authors = ["Dee <dee@deeflect.com>"]
+
+[lib]
+name = "dee_regex"
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "dee-regex"
+path = "src/main.rs"
+
+[dependencies]
