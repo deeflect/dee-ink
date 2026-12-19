@@ -67,7 +67,19 @@ async function run(tool, input, extra = "") {
   for (const value of [input, extra]) {
     if (typeof value === "string" && encoder.encode(value).length > 256 * 1024) throw Error("Use up to 256 KB of text.");
   }
-  if (tool === "jwt") return decodeToken(input);
+  if (tool === "jwt" && !extra) return decodeToken(input);
+  // The two suites use different ABIs and some names refer to unrelated tools.
+  const suite = {
+    color: "color", md: "md", hash: "hash", "format-json": "json", fmt: "fmt",
+    patch: "diff", jwt: "jwt", cron: "cron", sql: "sql", regex: extra ? "regex" : null,
+  };
+  const adapter = Object.hasOwn(suite, tool) && suite[tool];
+  if (adapter) {
+    const now = String(Math.floor(Date.now() / 1000));
+    if (tool === "jwt") extra = now + "\n" + extra;
+    if (tool === "cron") extra = now;
+    if (tool === "regex") [input, extra] = [extra, input];
+  }
   if (Object.hasOwn(examples, tool)) {
     const [first, second] = examples[tool];
     input = await fileBytes(input, first);
@@ -128,14 +140,14 @@ async function run(tool, input, extra = "") {
     },
     trace: () => call("wasm_analyze", lines()),
   };
-  if (!Object.hasOwn(calls, tool)) throw Error("Unknown tool.");
-  if (!modules.has(tool)) {
-    const name = tool.includes("-") ? tool.replace("-", "_") : "dee_" + tool;
+  if (!adapter && !Object.hasOwn(calls, tool)) throw Error("Unknown tool.");
+  const name = adapter ? "suite/dee_" + adapter : tool.includes("-") ? tool.replace("-", "_") : "dee_" + tool;
+  if (!modules.has(name)) {
     const response = await fetch("./" + name + ".wasm");
     if (!response.ok) throw Error("Couldn’t load this tool. Try again.");
-    modules.set(tool, await WebAssembly.compile(await response.arrayBuffer()));
+    modules.set(name, await WebAssembly.compile(await response.arrayBuffer()));
   }
-  const wasm = new WebAssembly.Instance(modules.get(tool)).exports;
+  const wasm = new WebAssembly.Instance(modules.get(name)).exports;
   function write(value) {
     if (typeof value === "number") return [value];
     const bytes = typeof value === "string" ? encoder.encode(value) : value;
@@ -146,7 +158,7 @@ async function run(tool, input, extra = "") {
   function call(fn, ...args) {
     const size = wasm[fn](...args.flatMap(write));
     const ptr = (wasm.result_ptr || wasm.wasm_result_ptr || wasm.wasm_report_ptr)();
-    const length = wasm.wasm_report_len ? wasm.wasm_report_len() : size;
+    const length = adapter ? wasm.result_len() : wasm.wasm_report_len ? wasm.wasm_report_len() : size;
     if (!length || length > 8 * 1024 * 1024) throw Error("Try a smaller input.");
     const result = JSON.parse(decoder.decode(new Uint8Array(wasm.memory.buffer, ptr, length)));
     if (result.ok === false || result.error) throw Error(result.error?.message || result.message ||
@@ -154,6 +166,15 @@ async function run(tool, input, extra = "") {
     return result.item ?? result;
   }
 
+  if (adapter) {
+    const result = call("wasm_run", input, extra);
+    if (tool === "regex") {
+      const pattern = extra.replace(/^\/(.*)\/[a-z]*$/, "$1");
+      const risk = await run("regex", pattern).catch(() => null);
+      if (risk) result.risk = risk.description;
+    }
+    return result;
+  }
   const item = calls[tool]();
   const result = describe(tool, item);
   if (tool === "diff") wasm.wasm_encode_heatmap_png();

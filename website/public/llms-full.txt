@@ -1,0 +1,364 @@
+## 45 free browser tools
+Source: https://dee.ink/
+
+Tools for design, files, media, data and code by Dee Kargaev. Inputs stay in your browser.
+
+## WCAG Color Contrast Checker
+Source: https://dee.ink/tools/color-contrast-checker
+
+Check text and background colors against WCAG contrast thresholds for normal text, large text and controls.
+Does my text color have enough contrast?
+Enter the six-digit hex colors for the text and its background. The checker calculates their contrast ratio and shows which WCAG levels the pair meets for normal and large text.
+Try #2555A0 on #E8EEF7. The ratio of 6.24 to 1 passes AA for normal text but falls short of AAA.
+
+## SVG Optimizer and Minifier
+Source: https://dee.ink/tools/svg-optimizer
+
+Shrink SVG markup and compare the original and optimized byte counts. Copy the result for an icon, illustration or logo.
+How can I make an SVG smaller?
+Paste the complete SVG to simplify its shapes and remove extra markup. The optimizer may rewrite shapes as paths, so check the result if your stylesheet targets specific elements.
+The sample curve shrinks from 280 to 223 bytes. The optimizer shortens the path commands while keeping the same stroke.
+
+## QR Code Generator for Links and Text
+Source: https://dee.ink/tools/qr-code-generator
+
+Turn a URL or a short message into an SVG QR code you can resize for a web page, sign or printed card.
+Can I make a QR code that stays sharp in print?
+Enter the exact link or message you want people to scan. The generator produces an SVG that scales to the size of your layout. The code stores the original text, so changing the destination in the code requires a new image.
+For a menu, encode the full HTTPS address and scan a print at its final size. Keep the white border intact when placing it on the page.
+
+## HTML Meta Tag and Open Graph Checker
+Source: https://dee.ink/tools/meta-tag-checker
+
+Inspect a page title and description, then check for missing canonical links, Open Graph tags and social card metadata in pasted HTML.
+Why is my link preview missing an image?
+Paste the HTML that the page sends to visitors. The checker looks for metadata such as og:image and reports missing tags. It cannot tell whether a social network can fetch the image.
+If the title and description appear but og:image is missing, add the image tag to the page head and check the updated HTML again.
+
+## URL Cleaner and UTM Parameter Remover
+Source: https://dee.ink/tools/url-cleaner
+
+Inspect a web address, see which tracking parameters it contains and copy a cleaned link that keeps the other query values.
+How do I remove tracking tags without losing page settings?
+Paste a full HTTP or HTTPS address to identify the host and remove recognized tracking parameters. Review the remaining query string before sharing the cleaned link.
+In a link ending in ?utm_source=mail&lang=en, the cleaner removes the campaign source and keeps ?lang=en for the language setting.
+
+## CSS Minifier and Linter
+Source: https://dee.ink/tools/css-minifier
+
+Minify a stylesheet and find duplicate declarations with line numbers so you can review which styles take effect.
+Why does a CSS rule ignore my first color choice?
+Two declarations of the same property in one block can compete. The linter points to the duplicate in your original CSS and returns a compact version of the stylesheet. Review intentional fallbacks before removing them.
+In the sample button rule, the second color declaration overrides blue with #2555a0. Minifying the rule keeps both values in order.
+
+## HTTP Response Header Checker
+Source: https://dee.ink/tools/http-header-checker
+
+Review copied HTTP response headers for Content Security Policy warnings, missing security headers and cache settings.
+How can I check which HTTP headers a page sends?
+Copy the response headers from the network panel in your browser, including the status line. The checker reports issues in that response, so repeat the check for routes that use different policies.
+If the report flags an unsafe-inline directive, check which script policy the HTML page actually sends. A policy on another route can differ.
+
+## iCal Calendar Conflict Checker
+Source: https://dee.ink/tools/ical-conflict-checker
+
+Find overlapping events in pasted ICS calendar data, including individual dates in a recurring series. See when each conflict starts and how long it lasts.
+How do I find double bookings in a recurring schedule?
+Paste the contents of an ICS export containing the events you want to compare. The checker expands recurring events into individual occurrences and reports overlaps within the calendar data you supplied.
+In the sample calendar, the standup runs from 9:00 to 9:30 AM. A review starting at 9:15 AM creates a 15-minute overlap.
+
+## PDF Inspector for Pages, Fonts and Images
+Source: https://dee.ink/tools/pdf-inspector
+
+Check the PDF version, page count, page dimensions, fonts and images in a document before sending it to print.
+How do I check the page size of a PDF before printing?
+Select the PDF and look at the page dimensions in the detailed report. The summary counts pages, fonts and images, while the page records let you compare the export with your intended paper size.
+The sample page measures 432 by 648 points, or 6 by 9 inches. That matches a common book trim size and would leave margins on a larger sheet.
+
+## Font Inspector for TTF, OTF, WOFF and WOFF2
+Source: https://dee.ink/tools/font-inspector
+
+Identify a font, check whether it is variable and inspect glyph counts, ascenders, descenders and other type metrics.
+How can I compare two fonts with different units per em?
+Inspect each font and divide the metric you care about by its units per em. This puts the values on the same scale so you can compare x-height or cap height at the same type size.
+The sample font has an x-height of 520 and 1,000 units per em. Its lowercase x is about 52% of the em size.
+
+## PNG Compressor with Color Quantization
+Source: https://dee.ink/tools/png-compressor
+
+Reduce a PNG to a palette of up to 64 colors. Check the new file size and dimensions, then download the compressed image.
+Will compressing my PNG change its colors?
+The compressor maps the image to a palette of up to 64 colors while keeping its pixel dimensions. This process is lossy, and smooth gradients can show visible bands.
+The sample gradient drops from 66,716 to 19,128 bytes at 320 by 200 pixels. Compare the two images at full size before replacing the original.
+
+## PNG Image Diff and Pixel Comparison
+Source: https://dee.ink/tools/png-diff
+
+Compare two PNGs pixel by pixel, see the percentage that changed and download a heatmap to locate differences.
+How do I see exactly where two screenshots differ?
+Choose the original and revised PNGs at the same dimensions. The report counts changed pixels, and the heatmap shows where those changes occur. Even a small shift in alignment can affect a large area.
+Capture both screenshots at the same zoom level. If the heatmap outlines every letter, check font loading and text position before reviewing individual edits.
+
+## Audio and Video Metadata Inspector
+Source: https://dee.ink/tools/media-inspector
+
+Read the container, duration, file size and available track details for audio or video. Check an MP4 for fast start support.
+Can I tell which codec an MP4 uses from its extension?
+MP4 identifies the container, which can hold tracks encoded in different ways. Select a file and inspect its track records for codec names and other available details.
+The sample MP4 lists avc1 on its video track. That identifies H.264 video, while the separate fast start field describes how the file is arranged.
+
+## MP4 Fast Start Optimizer
+Source: https://dee.ink/tools/mp4-fast-start
+
+Move MP4 playback metadata ahead of the media data so a player can read it early. Download the rearranged video without re-encoding.
+How does fast start help an MP4 begin playing sooner?
+A player needs the MP4 index, called the moov atom, to locate audio and video samples. Moving it near the beginning lets a player read the index during the initial download. The tool also detects files that already have fast start.
+The sample stays at 2,954 bytes after optimization. Open the result in the media inspector to confirm the index now comes before the media data.
+
+## WAV Loudness Meter for LUFS and True Peak
+Source: https://dee.ink/tools/lufs-meter
+
+Measure integrated loudness in LUFS, true peak in dBTP and sample rate for a WAV recording.
+Why can two WAV files with similar peaks sound different in volume?
+True peak measures the highest estimated signal level, while integrated loudness measures the recording over time. A brief drum hit can raise the peak even when the rest of the track is quiet.
+Compare two podcast segments using integrated LUFS. If one reads −20 LUFS and the other −16 LUFS, the first measures 4 loudness units quieter.
+
+## Sprite Atlas Packer and Layout Calculator
+Source: https://dee.ink/tools/sprite-atlas-packer
+
+Plan a texture atlas from sprite names and dimensions. Get placement coordinates, atlas size and the percentage of space filled.
+How much texture space will my sprites need?
+Enter one sprite per line with its name, width and height in pixels. The packer calculates a layout and lists each rectangle’s position. You still need the original artwork to render the sheet.
+Enter hero_idle,256,256 for a square frame. Use its x and y values as the frame’s starting position in the packed texture.
+
+## JSON Diff and JSON Patch Generator
+Source: https://dee.ink/tools/json-diff
+
+Compare two JSON documents by value and generate a JSON Patch with paths for additions, removals and replacements.
+How can I compare JSON without seeing whitespace changes?
+Paste the original JSON first and the revised version second. The tool compares parsed values and returns the operations needed to turn the first document into the second. Indentation alone produces no changes.
+Changing retries from 2 to 3 produces a replace operation at /retries with the new value 3. Reversing the inputs gives the patch for the opposite direction.
+
+## CSV Profiler and SQLite Schema Generator
+Source: https://dee.ink/tools/csv-profiler
+
+Inspect CSV or TSV data with headers, infer SQLite column types and locate cells that may contain spreadsheet formulas.
+How do I turn a CSV header into a SQLite table definition?
+Paste the header row and representative records. The profiler infers column types from the values and generates a CREATE TABLE statement. Check the inferred types before importing the full dataset.
+If a postal code starts with zero, keep that column as TEXT even when every value looks numeric. An integer column would lose the leading zero.
+
+## SQL Formatter, Minifier and Linter
+Source: https://dee.ink/tools/sql-formatter
+
+Format SQL for review or compact it for reuse. Get line numbers for warnings such as SELECT * in a query.
+How can I make a long SQL query easier to review?
+Format the query to separate its clauses, then check the lint warnings against the original SQL. Choose minify to remove extra spacing for a compact copy. Neither mode executes the query.
+If a report only uses the order ID and status, replace SELECT * with SELECT id, status. The query will keep returning those two fields even if the table grows.
+
+## SQLite Database File Inspector
+Source: https://dee.ink/tools/sqlite-inspector
+
+List tables and indexes in a SQLite file and inspect the page size, total page count and number of free pages.
+How do I see which tables and indexes are in a SQLite file?
+Select a database file to read its schema objects and storage summary. The object list distinguishes tables from indexes, and the page counts describe the space the database uses on disk.
+The sample lists books as a table and by_title as an index. Its three 4,096-byte pages account for 12,288 bytes of database storage.
+
+## YAML, TOML and .env Config Linter
+Source: https://dee.ink/tools/config-linter
+
+Check configuration text for duplicate keys and ambiguous values. Inspect the normalized JSON alongside line-specific warnings.
+Why does my YAML value change when another parser reads it?
+YAML parsers can interpret unquoted values differently depending on the version they support. The linter flags ambiguous entries and shows how it read your configuration as JSON.
+Quote the country code "NO" in a YAML list. A YAML 1.1 parser can otherwise read it as the boolean false.
+
+## Protobuf and MessagePack Decoder
+Source: https://dee.ink/tools/protobuf-decoder
+
+Inspect hex or Base64 bytes, identify a likely wire format and see decoded fields or a draft Protobuf schema.
+Can I decode a Protobuf message without its .proto file?
+The bytes reveal field numbers and wire types, so the decoder can suggest a schema. Several logical types share the same encoding, and the original field names require the schema.
+Try 08 96 01. The bytes encode field 1 as a variable-length integer with unsigned value 150, but the field’s purpose is still unknown.
+
+## Text to Hex and UTF-8 Byte Inspector
+Source: https://dee.ink/tools/text-to-hex
+
+View a hex dump of text, count UTF-8 bytes and see how many distinct byte values appear in the input.
+Why does my text use more bytes than characters?
+UTF-8 can use several bytes for a single character. Paste the text to see the total byte count and the first 64 bytes in hexadecimal alongside an ASCII preview.
+The word café uses five bytes. Its final é takes two bytes, shown as c3 a9 in the hex dump.
+
+## JSONL Log Analyzer and Aggregator
+Source: https://dee.ink/tools/jsonl-log-analyzer
+
+Group newline-delimited JSON events by a field and compare counts, averages and percentiles for a numeric metric.
+How do I compare request latency across services in a JSONL log?
+Supply one JSON object per line and choose the field to group by and the metric to summarize. Each group gets its own statistics. Check the malformed line count before interpreting the results.
+Put group_by=service and metric=latency_ms on separate lines. In the sample, the edge-api median is 18.7 ms but one slow request pushes the mean above 148 ms.
+
+## Text Diff and Unified Patch Generator
+Source: https://dee.ink/tools/text-diff
+
+Compare two versions of text or source code line by line. Copy a unified diff with additions, deletions and surrounding context.
+How do I read the plus and minus signs in a unified diff?
+Lines marked with a minus sign come from the original text, and lines marked with a plus sign come from the revision. Nearby unchanged lines help you locate each edit in the file.
+Changing a timeout on one line from 30 to 45 counts as one deletion and one addition. The two lines together represent a single edit.
+
+## OpenAPI Diff and Breaking Change Checker
+Source: https://dee.ink/tools/openapi-diff
+
+Compare two OpenAPI JSON specifications and locate changes that can break clients, including removed routes and new required parameters.
+Could an API update break callers even if every route still exists?
+Yes, a new required parameter can make a previously valid request fail. Paste the original and revised OpenAPI JSON to review changes by path and see which ones the checker flags as breaking.
+If GET /invoices starts requiring org_id, existing clients that omit it need an update. Check callers of that route before releasing the new specification.
+
+## Regex Tester and Capture Group Checker
+Source: https://dee.ink/tools/regex-tester
+
+Test a regular expression against sample text, inspect matched substrings and captures, and check for backtracking risk.
+How can I extract just the digits from an order number?
+Put parentheses around the part of the pattern you want to capture. The tester shows each full match and its capture groups so you can see exactly which characters went into each group.
+Try #(\d+) against Order #1042 shipped. The complete match is #1042 and the first capture holds 1042 without the number sign.
+
+## Dependency Lockfile Checker
+Source: https://dee.ink/tools/lockfile-checker
+
+Inspect package versions and review lockfile findings such as duplicate major versions, missing integrity hashes and deprecated packages.
+Why does my lockfile contain two versions of the same package?
+Different dependencies can require incompatible versions of a shared package. Paste the lockfile to identify major version splits and inspect other package warnings. A split alone does not mean you can safely remove one version.
+The sample pnpm lockfile includes zod 3 and 4. Check which parent packages require each major version before trying to consolidate them.
+
+## SemVer Range Checker
+Source: https://dee.ink/tools/semver-checker
+
+Enter a semantic version range and a list of releases to see all matching candidates and the highest compatible version.
+Which releases match a caret range before version 1.0?
+For a range such as ^0.2.3, compatible stable releases start at 0.2.3 and stop before 0.3.0. The checker selects the highest match from the versions you supply.
+Try ^0.2.3 with 0.2.0, 0.2.3, 0.2.9 and 0.3.0. Only the middle two match, so 0.2.9 wins.
+
+## Gitignore Pattern Tester
+Source: https://dee.ink/tools/gitignore-tester
+
+Test .gitignore rules against a list of paths. Spot duplicate patterns and exceptions hidden by an ignored parent directory.
+Why does Git ignore a file I explicitly tried to keep?
+Git skips an ignored directory before it can check exceptions for files inside. Paste your rules in order and add candidate paths to see which exclusions affect them.
+If build/ hides build/keep.txt, change the first rule to build/* and follow it with !build/keep.txt. Git can then reach the exception.
+
+## Cron Expression Explainer and Next 10 Runs
+Source: https://dee.ink/tools/cron-expression-explainer
+
+Translate a cron expression into plain English and preview its next 10 run times in UTC with weekdays.
+Does a cron hour range include the last hour?
+Yes, the last hour in a range is included. Enter a schedule to see its meaning and the next 10 times it will run in UTC. Check the timezone on your scheduler before comparing local times.
+The expression */15 9-17 * * 1-5 runs every quarter hour on weekdays. Its last run each day is at 17:45 UTC.
+
+## UUID, ULID and Snowflake ID Inspector
+Source: https://dee.ink/tools/uuid-inspector
+
+Identify ID formats and versions, check for invalid or duplicate values and inspect timestamp order across a batch.
+Are my UUIDv7 values in chronological order?
+Paste one ID per line in the order you received them. The inspector reads timestamps from supported IDs and flags cases where time moves backward. Delivery order can differ from generation order.
+Swap the first two UUIDs in the sample. Both still parse, but the second timestamp is now 16 milliseconds earlier than the first.
+
+## JWT Decoder and HS256/HS512 Signature Verifier
+Source: https://dee.ink/tools/jwt-decoder
+
+Read a JSON Web Token’s header, payload and expiry. Optionally check an HS256 or HS512 signature with a shared secret.
+Does decoding a JWT verify its signature?
+Decoding reveals the header and claims without confirming who signed them. For HS256 or HS512, supply the shared secret to check the signature separately. A matching signature can still belong to an expired token.
+Inspect the exp claim alongside the signature result. If the token has expired, a successful signature check does not extend its lifetime.
+
+## IPv4 and IPv6 CIDR Range Merger
+Source: https://dee.ink/tools/cidr-merger
+
+Combine adjacent IP networks where possible, detect overlapping ranges and copy a shorter list of IPv4 and IPv6 prefixes.
+Can I combine two IP ranges without including extra addresses?
+Enter one CIDR prefix per line. The merger combines aligned neighboring blocks that exactly fill a larger network and identifies overlaps. The output keeps IPv4 and IPv6 ranges separate.
+The networks 10.0.0.0/24 and 10.0.1.0/24 combine into 10.0.0.0/23. Adding 10.0.1.128/25 adds no addresses because it is already covered.
+
+## Markdown Vault and Wikilink Checker
+Source: https://dee.ink/tools/markdown-link-checker
+
+Find broken wikilinks and circular references across Markdown notes. See the source file and line for each missing target.
+How do I check links across several Markdown notes?
+Start each note with a line such as === index.md === and include its Markdown below. The checker resolves wikilinks against the files in the pasted set, so an omitted note can appear to be missing.
+For a link to [[notes/arch]], add a section headed === notes/arch.md ===. If the missing target warning disappears, the path resolves within the supplied notes.
+
+## Work Session and Focus Time Analyzer
+Source: https://dee.ink/tools/work-session-analyzer
+
+Summarize CSV or JSONL work logs by project. Compare recorded focus hours with the calendar span of each stretch of project work.
+How much time did I spend on a project spread across several days?
+Paste session records with timestamps, durations and project names. The analyzer totals logged time and groups related sessions into stretches of work. Elapsed time between the first and last session includes breaks.
+A duration_s value of 5400 contributes 90 minutes of focus time. Two such sessions on consecutive days add up to three logged hours.
+
+## Code Context Size Calculator
+Source: https://dee.ink/tools/code-context-calculator
+
+Compare source code size in bytes and lines across raw, minified, skeleton and log-folding modes before preparing an AI prompt.
+How much space could I save by including only a code outline?
+Paste the source to compare the original with a skeleton and other compact representations. Use the byte and line counts to estimate the savings, then decide whether the task needs the implementation details.
+The sample Rust code drops from 494 bytes to 291 in skeleton mode. An outline can help explain the API, but keep the function bodies when debugging behavior.
+
+## AI Token Counter and Prompt Size Estimator
+Source: https://dee.ink/tools/token-counter
+
+Estimate the token count of a prompt or document and compare model estimates before deciding how much context to include.
+Why do different models give different token counts for the same text?
+Tokenizers split words, punctuation and spaces into different units. This counter uses a compact byte pair encoding model and reports estimates for several tokenizers. Actual counts depend on the model and the complete request.
+Measure your instructions alone, then add the reference text and measure again. The difference estimates how much of the context window the reference uses.
+
+## Document Search for JSONL Text Collections
+Source: https://dee.ink/tools/document-search
+
+Rank a set of JSONL documents against a query. Inspect the top five matches by ID and text to see which passages surface first.
+How can I test whether a search query finds the right passage?
+Enter a query and supply one JSON object per line with an id and a text field. The search combines rankings and returns up to five matches from those documents. Compare their order with the passages you expected.
+In the sample, the query includes Hadamard and quantization. Document 2 mentions both and ranks above document 5, which discusses quantization more generally.
+
+## LLM Trace and Token Usage Analyzer
+Source: https://dee.ink/tools/llm-trace-analyzer
+
+Inspect JSONL model events for session counts, errors, token usage, cache reads and latency. Review estimated costs and outliers.
+Which model calls account for slow responses in my AI logs?
+Paste one model event per line with its session ID, model and latency in milliseconds. Compare median latency with the upper percentiles and check how many calls the report flags as slow. Cost estimates depend on the rates used by the analyzer.
+In the sample, the median is 530 ms and the 95th percentile is 2,340 ms. Review the slower calls before assuming every request takes several seconds.
+
+## OKLCH Color Converter and CSS Palette Generator
+Source: https://dee.ink/tools/oklch-palette-generator
+
+Convert hex, RGB, HSL or OKLCH colors and generate a tonal palette with a custom CSS variable prefix.
+How do I turn a single brand color into a CSS color scale?
+Enter a CSS color and a short variable prefix. The generator shows equivalent color values and builds lighter and darker swatches. Check each shade against the background where you plan to use it.
+Enter #2555A0 with the prefix ink. The generated --ink-500 is #3E70BF, so keep the original hex separately if an exact brand match matters.
+
+## Markdown to HTML and Table of Contents Generator
+Source: https://dee.ink/tools/markdown-to-html
+
+Convert Markdown into HTML or build a linked table of contents from its headings. Check word count and estimated reading time.
+How do I create a linked table of contents from Markdown?
+Use Markdown heading levels to mark the sections, then choose the table of contents mode. It creates HTML navigation links for those headings. Use the HTML mode for the body of the page.
+Put # Notes and ## Fixes on separate lines. The generated navigation includes links to #notes and #fixes at their respective heading levels.
+
+## JSON Formatter, Validator and Minifier
+Source: https://dee.ink/tools/json-formatter
+
+Validate JSON, add indentation, sort object keys or minify the document. Compare readable and compact sizes in bytes.
+How do I make JSON easier to review before comparing two files?
+Format each document with sorted keys to put object properties in a consistent order. Indentation exposes the nesting, and array elements keep their original sequence. Choose minify when you need a compact copy.
+An object with keys b and a sorts into a then b. The array ["b","a"] stays in its original order because the positions can matter.
+
+## JSON, YAML, TOML and CSV Converter
+Source: https://dee.ink/tools/json-yaml-toml-csv-converter
+
+Convert structured text between JSON, YAML, TOML and CSV. Check the detected input format and copy the converted data.
+How can I turn CSV rows into a JSON array?
+Paste CSV with column names on the first line and choose JSON as the output. Each row becomes an object whose keys come from the header. Check the resulting value types before importing the array.
+Put city,count on the first line and Oslo,2 on the second. The result contains one object with city set to Oslo and count stored as the number 2.
+
+## Text Hash and HMAC Generator
+Source: https://dee.ink/tools/hash-generator
+
+Calculate SHA-256, SHA-512 and other digests for text. Add a key to generate HMAC-SHA256 and HMAC-SHA512 values for the same input.
+Why does the same message appear to produce different hashes?
+The hash depends on the exact bytes, including invisible spaces and line endings. Compare the byte count and algorithm first. For HMAC, the key must also match.
+Enter abc with no trailing newline. The SHA-256 digest begins with ba7816bf, so a different prefix is a reason to check for extra characters.

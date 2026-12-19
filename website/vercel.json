@@ -1,0 +1,32 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "npm run build",
+  "outputDirectory": "out",
+  "cleanUrls": true,
+  "routes": [
+    { "src": "/\\.well-known/search", "dest": "/api/search" },
+    {
+      "src": "/(?:[a-z0-9-]+(?:/[a-z0-9-]+)*)?/?",
+      "headers": { "Vary": "Accept" },
+      "continue": true
+    },
+    {
+      "src": "/",
+      "has": [{ "type": "header", "key": "accept", "value": "^(?:.*,)?\\s*text/markdown\\s*(?:;\\s*q=1(?:\\.0{0,3})?\\s*)?(?:,.*)?$" }],
+      "dest": "/index.md",
+      "headers": { "Content-Type": "text/markdown; charset=utf-8", "X-Robots-Tag": "noindex" }
+    },
+    {
+      "src": "/((?!api/|google[0-9a-f]+$)[a-z0-9-]+(?:/[a-z0-9-]+)*)/?",
+      "has": [{ "type": "header", "key": "accept", "value": "^(?:.*,)?\\s*text/markdown\\s*(?:;\\s*q=1(?:\\.0{0,3})?\\s*)?(?:,.*)?$" }],
+      "dest": "/$1.md",
+      "headers": { "Content-Type": "text/markdown; charset=utf-8", "X-Robots-Tag": "noindex" }
+    },
+    {
+      "src": "/(.+)\\.md",
+      "headers": { "Content-Type": "text/markdown; charset=utf-8", "X-Robots-Tag": "noindex" },
+      "continue": true
+    }
+  ]
+}

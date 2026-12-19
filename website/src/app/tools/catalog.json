@@ -10,7 +10,7 @@
     "name": "Optimize SVG",
     "group": "Web & design",
     "label": "SVG code",
-    "sample": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 80 80\">\n  <rect x=\"8\" y=\"8\" width=\"64\" height=\"64\" fill=\"#2555a0\" />\n</svg>",
+    "sample": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 280 160\">\n  <path d=\"M22 120 C30 72 82 32 122 48 C162 64 119 134 102 116 C85 98 164 19 190 50 C216 81 160 136 157 102 C154 68 231 53 258 78\"\n    fill=\"none\" stroke=\"#E55832\" stroke-width=\"9\"\n    stroke-linecap=\"round\" />\n</svg>",
     "keywords": "compress vector"
   },
   "qr": {
@@ -140,7 +140,8 @@
     "group": "Data",
     "label": "SQL statements",
     "sample": "CREATE TABLE orders (id INTEGER PRIMARY KEY, user_id INTEGER, status TEXT);\nSELECT * FROM orders WHERE status = 'open';",
-    "keywords": "lint queries"
+    "keywords": "lint queries",
+    "extra": "format"
   },
   "sqlite": {
     "name": "Inspect SQLite",
@@ -202,8 +203,10 @@
     "name": "Check a regex",
     "group": "Code & versions",
     "label": "Regular expression",
-    "sample": "^[a-z]+(?:-[a-z]+)*$",
-    "keywords": "pattern performance"
+    "sample": "/#(\\d+)|@(\\w+)/",
+    "keywords": "pattern performance",
+    "second": "Test text",
+    "extra": "Order #1042 shipped to @dee on 2026-12-19.\nBackup #2088 queued for @ink."
   },
   "pkg": {
     "name": "Check a lockfile",
@@ -249,7 +252,8 @@
     "group": "Developer tools",
     "label": "JSON Web Token",
     "sample": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJzdHVkaW8tYXVkaXQiLCJyb2xlIjoiYWRtaW4iLCJpYXQiOjE3OTc2MDAwMDAsImV4cCI6MTc5NzY5MDAwMH0.66F7rHgAfml7N3V-53G5iE2FNgmdTGFoWFFrNI2DDJI",
-    "keywords": "decode claims expiry"
+    "keywords": "decode claims expiry",
+    "second": "Verification key (optional)"
   },
   "cidr": {
     "name": "Merge IP ranges",
@@ -301,5 +305,47 @@
     "label": "Model events in JSON lines",
     "sample": "{\"ts_ms\":1775030000000,\"session_id\":\"sess-fleet-api\",\"model\":\"claude-opus-4\",\"input_tokens\":980,\"cache_read_tokens\":0,\"cache_write_tokens\":0,\"output_tokens\":62,\"tool\":\"classify_pr\",\"latency_ms\":540,\"status\":\"ok\"}\n{\"ts_ms\":1775030003000,\"session_id\":\"sess-fleet-api\",\"model\":\"claude-opus-4\",\"input_tokens\":1120,\"cache_read_tokens\":0,\"cache_write_tokens\":0,\"output_tokens\":84,\"tool\":\"format_json\",\"latency_ms\":610,\"status\":\"ok\"}\n{\"ts_ms\":1775030006000,\"session_id\":\"sess-fleet-api\",\"model\":\"claude-opus-4\",\"input_tokens\":860,\"cache_read_tokens\":0,\"cache_write_tokens\":0,\"output_tokens\":48,\"tool\":\"extract_tags\",\"latency_ms\":490,\"status\":\"ok\"}\n{\"ts_ms\":1775030009000,\"session_id\":\"sess-fleet-api\",\"model\":\"claude-opus-4\",\"input_tokens\":1240,\"cache_read_tokens\":0,\"cache_write_tokens\":0,\"output_tokens\":92,\"tool\":\"lint_title\",\"latency_ms\":580,\"status\":\"ok\"}\n{\"ts_ms\":1775030013000,\"session_id\":\"sess-fleet-api\",\"model\":\"claude-opus-4\",\"input_tokens\":1040,\"cache_read_tokens\":0,\"cache_write_tokens\":0,\"output_tokens\":74,\"tool\":\"classify_pr\",\"latency_ms\":530,\"status\":\"ok\"}\n{\"ts_ms\":1775030018000,\"session_id\":\"sess-fleet-api\",\"model\":\"claude-opus-4\",\"input_tokens\":4200,\"cache_read_tokens\":26000,\"cache_write_tokens\":0,\"output_tokens\":1180,\"tool\":\"plan_schema\",\"latency_ms\":2340,\"status\":\"ok\"}\n{\"ts_ms\":1775030025000,\"session_id\":\"sess-fleet-api\",\"model\":\"claude-sonnet-4\",\"input_tokens\":1800,\"cache_read_tokens\":29000,\"cache_write_tokens\":0,\"output_tokens\":640,\"tool\":\"edit_file\",\"latency_ms\":890,\"status\":\"ok\"}\n{\"ts_ms\":1775030031000,\"session_id\":\"sess-fleet-api\",\"model\":\"claude-sonnet-4\",\"input_tokens\":1400,\"cache_read_tokens\":31200,\"cache_write_tokens\":0,\"output_tokens\":520,\"tool\":\"edit_file\",\"latency_ms\":820,\"status\":\"ok\"}\n{\"ts_ms\":1775030038000,\"session_id\":\"sess-fleet-api\",\"model\":\"claude-sonnet-4\",\"input_tokens\":1200,\"cache_read_tokens\":33100,\"cache_write_tokens\":0,\"output_tokens\":390,\"tool\":\"run_tests\",\"latency_ms\":1360,\"status\":\"ok\"}\n{\"ts_ms\":1775030044000,\"session_id\":\"sess-fleet-ci\",\"model\":\"gpt-5\",\"input_tokens\":740,\"cache_read_tokens\":0,\"cache_write_tokens\":0,\"output_tokens\":55,\"tool\":\"format_json\",\"latency_ms\":420,\"status\":\"ok\"}\n{\"ts_ms\":1775030047000,\"session_id\":\"sess-fleet-ci\",\"model\":\"gpt-5\",\"input_tokens\":690,\"cache_read_tokens\":0,\"cache_write_tokens\":0,\"output_tokens\":44,\"tool\":\"extract_tags\",\"latency_ms\":390,\"status\":\"ok\"}\n{\"ts_ms\":1775030050000,\"session_id\":\"sess-fleet-ci\",\"model\":\"gpt-5\",\"input_tokens\":910,\"cache_read_tokens\":0,\"cache_write_tokens\":0,\"output_tokens\":78,\"tool\":\"lint_title\",\"latency_ms\":470,\"status\":\"ok\"}\n{\"ts_ms\":1775030053000,\"session_id\":\"sess-fleet-ci\",\"model\":\"gpt-5\",\"input_tokens\":820,\"cache_read_tokens\":0,\"cache_write_tokens\":0,\"output_tokens\":66,\"tool\":\"classify_pr\",\"latency_ms\":440,\"status\":\"ok\"}\n{\"ts_ms\":1775030057000,\"session_id\":\"sess-fleet-ci\",\"model\":\"gpt-5\",\"input_tokens\":3400,\"cache_read_tokens\":19500,\"cache_write_tokens\":0,\"output_tokens\":860,\"tool\":\"review_diff\",\"latency_ms\":1820,\"status\":\"ok\"}\n{\"ts_ms\":1775030063000,\"session_id\":\"sess-fleet-ci\",\"model\":\"gpt-4o-mini\",\"input_tokens\":680,\"cache_read_tokens\":4200,\"cache_write_tokens\":0,\"output_tokens\":95,\"tool\":\"format_json\",\"latency_ms\":185,\"status\":\"ok\"}\n{\"ts_ms\":1775030066000,\"session_id\":\"sess-fleet-ci\",\"model\":\"gemini-2.5-flash\",\"input_tokens\":540,\"cache_read_tokens\":3800,\"cache_write_tokens\":0,\"output_tokens\":82,\"tool\":\"extract_tags\",\"latency_ms\":160,\"status\":\"ok\"}\n{\"ts_ms\":1775030069000,\"session_id\":\"sess-fleet-ci\",\"model\":\"claude-opus-4\",\"input_tokens\":1180,\"cache_read_tokens\":0,\"cache_write_tokens\":0,\"output_tokens\":96,\"tool\":\"format_json\",\"latency_ms\":590,\"status\":\"ok\"}\n{\"ts_ms\":1775030074000,\"session_id\":\"sess-fleet-ci\",\"model\":\"claude-sonnet-4\",\"input_tokens\":1350,\"cache_read_tokens\":24000,\"cache_write_tokens\":0,\"output_tokens\":480,\"tool\":\"git_diff\",\"latency_ms\":410,\"status\":\"ok\"}",
     "keywords": "llm usage sessions"
+  },
+  "color": {
+    "name": "OKLCH palette",
+    "group": "Web & design",
+    "label": "CSS color",
+    "sample": "#2555A0",
+    "keywords": "oklch hsl rgb hex tailwind scale css variables",
+    "extra": "ink",
+    "second": "Variable prefix"
+  },
+  "md": {
+    "name": "Markdown to HTML",
+    "group": "Web & design",
+    "label": "Markdown",
+    "sample": "# Release notes\n\nCompiled locally in **Rust** WebAssembly.\n\n- [x] Zero server calls\n- [x] Instant preview\n",
+    "keywords": "gfm toc readability sanitize xss",
+    "extra": "html"
+  },
+  "format-json": {
+    "name": "Format JSON",
+    "group": "Data",
+    "label": "JSON",
+    "sample": "{\"project\":\"dee.ink\",\"engines\":[\"rust\",\"wasm\"],\"fast\":true,\"count\":45}",
+    "keywords": "validate minify sort keys pretty parser",
+    "extra": "pretty"
+  },
+  "fmt": {
+    "name": "Convert data",
+    "group": "Data",
+    "label": "JSON, YAML, TOML or CSV",
+    "sample": "name: dee.ink\nruntime: rust-wasm\ntools:\n  - json\n  - diff\n  - regex\n",
+    "keywords": "json yaml toml csv transform data",
+    "extra": "json"
+  },
+  "hash": {
+    "name": "Hash & HMAC",
+    "group": "Developer tools",
+    "label": "Input text",
+    "sample": "Small Rust tools compiled to WebAssembly.",
+    "keywords": "sha256 sha512 sha1 md5 crc32 base64 entropy",
+    "extra": "",
+    "second": "HMAC secret (optional)"
   }
 }

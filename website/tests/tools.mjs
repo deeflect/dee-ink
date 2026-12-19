@@ -33,7 +33,7 @@ await assert.rejects(run("qr", "x".repeat(5000)));
 await assert.rejects(run("missing", "a"), /Unknown/);
 
 const catalog = JSON.parse(await readFile(new URL("../src/app/tools/catalog.json", import.meta.url)));
-assert.equal(Object.keys(catalog).length, 40);
+assert.equal(Object.keys(catalog).length, 45);
 const results = {};
 for (const [tool, entry] of Object.entries(catalog)) {
   const result = await run(tool, entry.sample, tool === "apca" ? "#E8EEF7" : entry.extra);
@@ -55,7 +55,7 @@ assert.deepEqual(JSON.parse((await run("json", '{"n":1}', '{"n":2}')).output), [
 assert.equal((await run("sem", "^2.0", "1.0.0,2.1.0,3.0.0")).title, "2.1.0");
 assert.match((await run("patch", "old\n", "new\n")).output, /\+new/);
 assert.equal((await run("cidr", "10.0.0.0/24\n10.0.1.0/24")).output, "10.0.0.0/23");
-assert.equal((await run("cron", "* * * * *")).output.split("\n").length, 5);
+assert.equal((await run("cron", "* * * * *")).output.split("\n").length, 10);
 assert.equal(JSON.parse((await run("ndjson", '{"team":"x","n":7}', "group_by=team\nmetric=n")).output)[0].mean, 7);
 const png = new Blob([results.png.bytes]);
 assert.deepEqual([...results.png.bytes.slice(0, 4)], [137, 80, 78, 71]);
@@ -68,4 +68,74 @@ await assert.rejects(run("sqlite", new Blob(["broken"])), /SQLite/);
 await assert.rejects(run("png", new Blob(["broken"])), /PNG/);
 await assert.rejects(run("pdf", new Blob([new Uint8Array(16 * 1024 * 1024 + 1)])), /16 MB/);
 assert.equal((await run("pdf", "book.pdf")).title, "PDF 1.7");
-console.log("40 examples, custom inputs, output round trips, file limits and error recovery passed.");
+import { createHash, createHmac } from "node:crypto";
+const jsonMin = await run("format-json", '{"b": 2, "a": 1}', "minify");
+assert.equal(jsonMin.output, '{"b":2,"a":1}');
+const jsonSort = await run("format-json", '{"b":2,"a":1}', "sort");
+assert.ok(jsonSort.output.indexOf('"a"') < jsonSort.output.indexOf('"b"'));
+await assert.rejects(run("format-json", '{"a": }', "pretty"), /Line 1/);
+
+// 8: Diff engine (Myers)
+const diff = await run("patch", "a\nb\nc\n", "a\nB\nc\nd\n");
+assert.equal(diff.stats.added, 2);
+assert.equal(diff.stats.removed, 1);
+assert.match(diff.output, /\+B/);
+assert.ok(diff.lines.some(l => l.op === "add" && l.text === "d"));
+
+// 9: Regex (ReDoS-safe Thompson NFA)
+const regex = await run("regex", "/#(\\d+)|@(\\w+)/", "Order #1042 @dee");
+assert.equal(regex.matches.length, 2);
+assert.equal(regex.matches[0].text, "#1042");
+assert.equal(regex.matches[0].groups[0], "1042");
+const t0 = performance.now();
+const redos = await run("regex", "(a+)+$", "a".repeat(40) + "!");
+assert.equal(redos.matches.length, 0);
+assert.ok(performance.now() - t0 < 50, "ReDoS pattern should stay linear-time");
+
+// 10: Hash & HMAC (cross-checked against OpenSSL)
+const hash = await run("hash", "dee.ink", "secret-key");
+const expectedSha256 = createHash("sha256").update("dee.ink").digest("hex");
+const expectedHmac = createHmac("sha256", "secret-key").update("dee.ink").digest("hex");
+assert.ok(hash.output.includes(expectedSha256));
+assert.ok(hash.output.includes(expectedHmac));
+
+// 11: JWT inspector + HS256 verification
+const h64 = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
+const p64 = Buffer.from(JSON.stringify({ sub: "dee", exp: 1800000000 })).toString("base64url");
+const sig = createHmac("sha256", "topsecret").update(`${h64}.${p64}`).digest("base64url");
+const jwtValid = await run("jwt", `Bearer ${h64}.${p64}.${sig}`, "topsecret");
+assert.match(jwtValid.title, /Signature valid/i);
+const jwtBad = await run("jwt", `${h64}.${p64}.${sig}`, "wrong");
+assert.match(jwtBad.notes.join("\n"), /INVALID/i);
+
+// 12: Cron parser + leap year jump-ahead
+const cron = await run("cron", "0 0 29 2 *", "1767225600");
+assert.match(cron.output, /2028-02-29 00:00 UTC/);
+assert.match(cron.output, /2032-02-29 00:00 UTC/);
+
+// 13: Markdown to HTML + XSS check
+const md = await run("md", "# Title\n\n[bad](javascript:alert(1))", "html");
+assert.match(md.output, /<h1 id="title">Title<\/h1>/);
+assert.ok(!md.output.includes("javascript:"));
+assert.ok(md.notes.some(n => /javascript/i.test(n)));
+
+// 14: OKLCH color converter + 11-step swatches
+const color = await run("color", "#2555A0", "ink");
+assert.equal(color.swatches.length, 11);
+assert.match(color.output, /--ink-50:/);
+assert.match(color.output, /--ink-950:/);
+
+// 15: Data format converter (YAML -> JSON, JSON -> CSV)
+const yamlToJson = await run("fmt", "name: dee.ink\ncount: 16\n", "json");
+assert.equal(JSON.parse(yamlToJson.output).count, 16);
+const jsonToCsv = await run("fmt", '[{"a":1,"b":"hi, there"}]', "csv");
+assert.match(jsonToCsv.output, /"hi, there"/);
+
+// 16: SQL formatter & linter
+const sql = await run("sql", "delete from sessions; select * from users where name like '%a'", "format");
+assert.match(sql.output, /DELETE FROM/);
+assert.ok(sql.notes.some(n => /WHERE/i.test(n)));
+assert.ok(sql.notes.some(n => /SELECT \*/i.test(n)));
+
+
+console.log("45 examples, custom inputs, output round trips, file limits and error recovery passed.");
