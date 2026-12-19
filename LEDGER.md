@@ -9,3 +9,5 @@
 
 - 2026-12-19 · Launched the approved light browser directory at dee.ink. Five additional tools and five upgrades share the existing 40-tool set. Keep the new WASM binaries in wasm/suite because matching filenames in the original engine set have different interfaces. Legacy hash links resolve to canonical tool URLs.
 - 2026-12-19 · Give each tool a static guide, example and related links. Narthex converts the published pages without form contents and searches the guide corpus. Tool pages omit third-party analytics to keep pasted data local. Google accepted the 46-URL sitemap after live verification.
+
+- 2026-12-19 · Extend the row highlight 12 px beyond the content on both sides and leave 4 px above and below it. The icon and arrow stay aligned with adjacent rows.

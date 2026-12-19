@@ -279,8 +279,18 @@ footer a,
   height: 100%;
 }
 .rows a {
+  position: relative;
+  isolation: isolate;
   min-height: 52px;
   gap: 12px;
+}
+.rows a::before {
+  content: "";
+  position: absolute;
+  inset: 4px -12px;
+  z-index: -1;
+  border-radius: 10px;
+  transition: background-color 0.16s var(--ease);
 }
 .rows a:nth-child(n + 3) {
   border-top: 1px solid var(--border);
@@ -312,7 +322,7 @@ footer .lucide {
   height: 14px;
 }
 @media (hover: hover) {
-  .rows a:hover,
+  .rows a:hover::before,
   .search button:hover,
   summary:hover {
     background: var(--secondary);
