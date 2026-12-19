@@ -3,9 +3,16 @@ const modules = new Map();
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-async function run(tool, input, extra) {
-  if (!["apca", "svg", "qr", "meta", "url", "css"].includes(tool)) throw Error("Unknown tool.");
-  if (encoder.encode(input).length > 256 * 1024) throw Error("Use up to 256 KB of text.");
+const LEGACY = new Set(["apca", "svg", "qr", "meta", "url", "css"]);
+const UNIFIED = new Set(["json", "diff", "regex", "hash", "jwt", "cron", "md", "color", "fmt", "sql"]);
+const MAX_BYTES = 256 * 1024;
+
+async function run(tool, input, extra = "") {
+  if (!LEGACY.has(tool) && !UNIFIED.has(tool)) throw Error("Unknown tool.");
+  if (encoder.encode(input).length > MAX_BYTES) throw Error("Use up to 256 KB of text.");
+  if (typeof extra === "string" && encoder.encode(extra).length > MAX_BYTES) {
+    throw Error("Secondary input exceeds 256 KB.");
+  }
   if (!modules.has(tool)) {
     const response = await fetch("./dee_" + tool + ".wasm");
     if (!response.ok) throw Error("Couldn’t load this tool. Try again.");
@@ -20,18 +27,42 @@ async function run(tool, input, extra) {
   }
 
   const source = write(input);
-  switch (tool) {
-    case "apca": wasm.wasm_check_pair(...source, ...write(extra)); break;
-    case "svg": wasm.wasm_optimize_svg(...source, 0.25, 2); break;
-    case "qr":
-      wasm.wasm_encode(...source, ...write("M"), 4, ...write("#111111"), ...write("#ffffff"), 0);
-      break;
-    case "meta": wasm.wasm_audit(...source, ...write("https://example.org/")); break;
-    default: wasm.wasm_audit(...source);
+  if (UNIFIED.has(tool)) {
+    let opt = typeof extra === "string" ? extra : "";
+    if (tool === "cron" && !opt.trim()) {
+      opt = String(Math.floor(Date.now() / 1000));
+    } else if (tool === "jwt" && !/^\d+(\n|$)/.test(opt)) {
+      opt = String(Math.floor(Date.now() / 1000)) + "\n" + opt;
+    }
+    wasm.wasm_run(...source, ...write(opt));
+  } else {
+    switch (tool) {
+      case "apca": wasm.wasm_check_pair(...source, ...write(extra)); break;
+      case "svg": wasm.wasm_optimize_svg(...source, 0.25, 2); break;
+      case "qr":
+        wasm.wasm_encode(...source, ...write("M"), 4, ...write("#111111"), ...write("#ffffff"), 0);
+        break;
+      case "meta": wasm.wasm_audit(...source, ...write("https://example.org/")); break;
+      default: wasm.wasm_audit(...source);
+    }
   }
+
   const data = new Uint8Array(wasm.memory.buffer, wasm.result_ptr(), wasm.result_len());
   const { ok, item, error } = JSON.parse(decoder.decode(data));
   if (!ok || !item) throw Error(error?.message || "Check your input and try again.");
+
+  if (UNIFIED.has(tool)) {
+    return {
+      title: item.title,
+      description: item.description,
+      output: item.output,
+      notes: item.notes,
+      swatches: item.swatches,
+      stats: item.stats,
+      lines: item.lines,
+      matches: item.matches,
+    };
+  }
   switch (tool) {
     case "apca":
       return { ratio: item.wcag_ratio, normal: item.wcag_aa_normal, large: item.wcag_aa_large, aaa: item.wcag_aaa_normal };

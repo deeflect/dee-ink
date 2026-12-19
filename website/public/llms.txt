@@ -4,7 +4,7 @@
 
 ## Browser tools
 
-- [Website tools](https://dee.ink/tools) for color contrast, SVG, QR codes, metadata, URLs and CSS.
+- [Browser tools](https://dee.ink/tools): 16 pure-Rust WebAssembly tools running locally in a browser worker — color contrast, OKLCH palettes, SVG optimizer, QR codes, meta tags, URL cleaner, CSS linter, JSON formatter, YAML/TOML/CSV converter, Myers diff, ReDoS-safe Thompson NFA regex, Markdown compiler, SQL formatter/linter, crypto hash/HMAC, JWT inspector, and cron explainer.
 
 ## Author
 

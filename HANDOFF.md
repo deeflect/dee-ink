@@ -1,8 +1,7 @@
-# Browser tools · 19 December 2026
+# Browser WASM tools suite · 19 December 2026
 
-- Goal — give website builders six free tools under /tools while preserving the CLI catalog.
-- State — feat/browser-tools. The homepage links to /tools. Contrast, SVG, QR, metadata, URL and CSS run in a browser worker using the six corresponding W19-02 studio modules. Input stays in the tab.
-- Evidence — npm test and npm run build in website passed. Verified hash links, keyboard and touch-sized menu, changed inputs, clipboard action, QR download and URL cleanup on the local static export. Chromium covered 320, 390 and 1200 px.
-- Design checks — source lint and page checks passed. The text comparison flagged both default hex values because they live in native inputs. Both were present at 390 and 1200 px.
-- Live — https://dee.ink/tools on Vercel dpl_HhfwnNNPYG2WhD8agCWDWTsHNXaX from 0652bcb3.
-- Next action — integrate feat/browser-tools before the next main branch deployment.
+- Goal — expand `/tools` on dee.ink into a fast, zero-dependency, pure-Rust WebAssembly local workbench while preserving the CLI catalog and existing six tools.
+- State — `feat/wasm-tools-suite` (stacked on `feat/browser-tools`). Added 10 standalone zero-import Rust WASM crates under `wasm-crates/dee-wasm-*` + reproducible `wasm-crates/build-all.sh`, wired all 16 tools into `website/public/wasm/tools.js` and `website/src/app/tools/Toolbox.tsx` (grouped sidebar, keyword search, mode toggles, OKLCH swatch strip, line-by-line Myers diff view, highlighted Thompson-NFA regex preview).
+- Evidence — `wasm-crates/build-all.sh` passed (106 Rust unit tests across 10 crates, 0 imports per `.wasm`, 41–150 KB each); `npm test` passed (all 16 WASM engines + OpenSSL hash/HMAC + ReDoS linear-time check + input caps); `npm run build` passed (Next.js static export, `/tools` 9.85 kB).
+- Unverified — live browser visual/responsive pass on the 10 new tool views (not opened in Chromium; verified via static build + Node WASM harness only).
+- Next action — review `feat/wasm-tools-suite` locally in browser, then merge/deploy to production on Vercel.
