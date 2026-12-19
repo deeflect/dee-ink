@@ -1,0 +1,305 @@
+{
+  "apca": {
+    "name": "Color contrast",
+    "group": "Web & design",
+    "label": "Text",
+    "sample": "#2555A0",
+    "keywords": "apca wcag accessibility colors"
+  },
+  "svg": {
+    "name": "Optimize SVG",
+    "group": "Web & design",
+    "label": "SVG code",
+    "sample": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 80 80\">\n  <rect x=\"8\" y=\"8\" width=\"64\" height=\"64\" fill=\"#2555a0\" />\n</svg>",
+    "keywords": "compress vector"
+  },
+  "qr": {
+    "name": "Make a QR code",
+    "group": "Web & design",
+    "label": "Text or link",
+    "sample": "https://dee.ink/",
+    "keywords": "barcode link"
+  },
+  "meta": {
+    "name": "Check meta tags",
+    "group": "Web & design",
+    "label": "Page HTML",
+    "sample": "<title>Field notes from the coast</title>\n<meta name=\"description\" content=\"A guide to California tide pools.\">",
+    "keywords": "seo social preview html"
+  },
+  "url": {
+    "name": "Inspect a URL",
+    "group": "Web & design",
+    "label": "Website URL",
+    "sample": "https://example.org/notes?utm_source=newsletter&lang=en",
+    "keywords": "clean tracking utm"
+  },
+  "css": {
+    "name": "Check CSS",
+    "group": "Web & design",
+    "label": "CSS",
+    "sample": ".button {\n  color: blue;\n  color: #2555a0;\n  padding: 8px 16px;\n}",
+    "keywords": "minify stylesheet"
+  },
+  "http": {
+    "name": "Check HTTP headers",
+    "group": "Web & design",
+    "label": "Response headers",
+    "sample": "HTTP/1.1 200 OK\nContent-Security-Policy: default-src *; script-src 'unsafe-inline'\nCache-Control: public, max-age=60, s-maxage=3600\nAge: 10",
+    "keywords": "security csp"
+  },
+  "ical": {
+    "name": "Calendar conflicts",
+    "group": "Web & design",
+    "label": "Calendar (.ics)",
+    "sample": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//dee.ink//Sprint Calendar//EN\nX-WR-CALNAME:Platform Sprint 14\nBEGIN:VEVENT\nUID:standup-001@dee.ink\nDTSTAMP:20260401T080000Z\nDTSTART:20260406T090000Z\nDURATION:PT30M\nRRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR;COUNT=9\nEXDATE:20260410T090000Z\nSUMMARY:Daily Engineering Standup\nSTATUS:CONFIRMED\nEND:VEVENT\nBEGIN:VEVENT\nUID:arch-review-002@dee.ink\nDTSTAMP:20260401T080000Z\nDTSTART:20260408T091500Z\nDTEND:20260408T101500Z\nSUMMARY:Architecture Deep Dive\nSTATUS:CONFIRMED\nEND:VEVENT\nEND:VCALENDAR",
+    "keywords": "ical events schedule"
+  },
+  "pdf": {
+    "name": "Inspect a PDF",
+    "group": "Files & media",
+    "label": "PDF file",
+    "sample": "book.pdf",
+    "accept": ".pdf",
+    "keywords": "pages fonts print"
+  },
+  "font": {
+    "name": "Inspect a font",
+    "group": "Files & media",
+    "label": "Font file",
+    "sample": "variable.ttf",
+    "accept": ".ttf,.otf,.woff,.woff2,.ttc"
+  },
+  "png": {
+    "name": "Compress a PNG",
+    "group": "Files & media",
+    "label": "PNG image",
+    "sample": "gradient.png",
+    "accept": ".png",
+    "keywords": "quantize image optimize"
+  },
+  "diff": {
+    "name": "Compare images",
+    "group": "Files & media",
+    "label": "Original PNG",
+    "sample": "gradient.png",
+    "second": "Revised PNG",
+    "extra": "revised.png",
+    "accept": ".png",
+    "keywords": "pixel diff"
+  },
+  "media": {
+    "name": "Inspect media",
+    "group": "Files & media",
+    "label": "Audio or video file",
+    "sample": "video.mp4",
+    "accept": ".mp4,.mov,.m4a,.wav,.webm,.mkv,.ogg,.mp3,.flac",
+    "keywords": "metadata"
+  },
+  "faststart": {
+    "name": "MP4 fast start",
+    "group": "Files & media",
+    "label": "MP4 video",
+    "sample": "video.mp4",
+    "accept": ".mp4,.m4v,.mov",
+    "keywords": "streaming video"
+  },
+  "lufs": {
+    "name": "Measure loudness",
+    "group": "Files & media",
+    "label": "WAV audio",
+    "sample": "tone.wav",
+    "accept": ".wav",
+    "keywords": "lufs peak"
+  },
+  "atlas": {
+    "name": "Pack sprites",
+    "group": "Files & media",
+    "label": "One sprite per line (name, width, height)",
+    "sample": "hero_idle,256,256\nhero_run,256,256\nui_panel,512,256\nicon_coin,64,64\nicon_gem,64,64\nbg_tile,512,512\nfx_spark,128,128\nbtn_play,256,96",
+    "keywords": "atlas texture game"
+  },
+  "json": {
+    "name": "Compare JSON",
+    "group": "Data",
+    "label": "Original JSON",
+    "sample": "{\"service\": \"edge\", \"version\": \"2.4.0\", \"retries\": 2}",
+    "second": "Revised JSON",
+    "extra": "{\"service\": \"edge\", \"version\": \"2.5.0\", \"retries\": 3, \"cache\": true}",
+    "keywords": "diff patch"
+  },
+  "csv": {
+    "name": "Profile a CSV",
+    "group": "Data",
+    "label": "CSV or TSV with headers",
+    "sample": "id,sku,price,note\n1,WIDGET-A,19.99,standard\n2,WIDGET-B,42.50,=CMD()\n3,WIDGET-C,7.25,restock",
+    "keywords": "spreadsheet data"
+  },
+  "sql": {
+    "name": "Format SQL",
+    "group": "Data",
+    "label": "SQL statements",
+    "sample": "CREATE TABLE orders (id INTEGER PRIMARY KEY, user_id INTEGER, status TEXT);\nSELECT * FROM orders WHERE status = 'open';",
+    "keywords": "lint queries"
+  },
+  "sqlite": {
+    "name": "Inspect SQLite",
+    "group": "Data",
+    "label": "Database file",
+    "sample": "example.sqlite",
+    "accept": ".db,.sqlite,.sqlite3",
+    "keywords": "tables database"
+  },
+  "yaml": {
+    "name": "Check config files",
+    "group": "Data",
+    "label": "YAML, TOML or .env",
+    "sample": "service: edge-gateway\ncountries:\n  - US\n  - NO\n  - GB\nfile_mode: 0755\nretries: 3\nretries: 5",
+    "keywords": "lint"
+  },
+  "wire": {
+    "name": "Decode wire data",
+    "group": "Data",
+    "label": "Hex or Base64 bytes",
+    "sample": "08 96 01 10 53 1a 11 62 69 6c 6c 69 6e 67 2e 76 32 2e 43 68 61 72 67 65",
+    "keywords": "protobuf msgpack messagepack"
+  },
+  "base": {
+    "name": "Inspect bytes",
+    "group": "Data",
+    "label": "Text to inspect",
+    "sample": "Pack my box with five dozen liquor jugs.",
+    "keywords": "hex hexdump entropy"
+  },
+  "ndjson": {
+    "name": "Group JSON logs",
+    "group": "Data",
+    "label": "One JSON object per line",
+    "sample": "{\"ts\":1734500000,\"service\":\"edge-api\",\"status\":200,\"latency_ms\":14.2}\n{\"ts\":1734500010,\"service\":\"edge-api\",\"status\":200,\"latency_ms\":18.7}\n{\"ts\":1734500020,\"service\":\"edge-api\",\"status\":502,\"latency_ms\":412.5}\n{\"ts\":1734500030,\"service\":\"billing\",\"status\":200,\"latency_ms\":27.4}\n{\"ts\":1734500040,\"service\":\"billing\",\"status\":200,\"latency_ms\":31.1}",
+    "second": "Group and metric fields",
+    "extra": "group_by=service\nmetric=latency_ms",
+    "keywords": "jsonl aggregate"
+  },
+  "patch": {
+    "name": "Compare text",
+    "group": "Code & versions",
+    "label": "Original text",
+    "sample": "fn timeout() -> u64 {\n    30\n}\nfn retries() -> u8 {\n    2\n}",
+    "second": "Revised text",
+    "extra": "fn timeout() -> u64 {\n    45\n}\nfn retries() -> u8 {\n    3\n}\nfn backoff() -> bool {\n    true\n}",
+    "keywords": "diff patch lines"
+  },
+  "openapi": {
+    "name": "Compare APIs",
+    "group": "Code & versions",
+    "label": "Original OpenAPI JSON",
+    "sample": "{\n  \"openapi\": \"3.0.3\",\n  \"info\": {\n    \"title\": \"Billing API\",\n    \"version\": \"1.2.0\"\n  },\n  \"paths\": {\n    \"/invoices\": {\n      \"get\": {\n        \"operationId\": \"listInvoices\",\n        \"responses\": {\n          \"200\": {\n            \"description\": \"OK\"\n          }\n        }\n      }\n    },\n    \"/invoices/{id}\": {\n      \"delete\": {\n        \"operationId\": \"deleteInvoice\",\n        \"responses\": {\n          \"204\": {\n            \"description\": \"Deleted\"\n          }\n        }\n      }\n    }\n  }\n}",
+    "second": "Revised OpenAPI JSON",
+    "extra": "{\n  \"openapi\": \"3.0.3\",\n  \"info\": {\n    \"title\": \"Billing API\",\n    \"version\": \"2.0.0\"\n  },\n  \"paths\": {\n    \"/invoices\": {\n      \"get\": {\n        \"operationId\": \"listInvoices\",\n        \"parameters\": [\n          {\n            \"name\": \"org_id\",\n            \"in\": \"query\",\n            \"required\": true,\n            \"schema\": {\n              \"type\": \"string\"\n            }\n          }\n        ],\n        \"responses\": {\n          \"200\": {\n            \"description\": \"OK\"\n          }\n        }\n      }\n    }\n  }\n}",
+    "keywords": "schema diff breaking changes"
+  },
+  "regex": {
+    "name": "Check a regex",
+    "group": "Code & versions",
+    "label": "Regular expression",
+    "sample": "^[a-z]+(?:-[a-z]+)*$",
+    "keywords": "pattern performance"
+  },
+  "pkg": {
+    "name": "Check a lockfile",
+    "group": "Code & versions",
+    "label": "Package lockfile",
+    "sample": "lockfileVersion: '9.0'\n\nimporters:\n  .:\n    dependencies:\n      '@hono/node-server':\n        specifier: ^1.14.0\n        version: 1.19.19(hono@4.13.18)\n      hono:\n        specifier: ^4.7.0\n        version: 4.13.18\n    devDependencies:\n      vitest:\n        specifier: ^3.1.0\n        version: 3.2.7\n\npackages:\n  '@hono/node-server@1.19.19':\n    resolution: {integrity: sha512-YWJjZGVmZ2g=}\n    hasBin: true\n  hono@4.13.18:\n    resolution: {integrity: sha512-YWJjZA==}\n  zod@3.25.76:\n    resolution: {integrity: sha512-YWJjZA==}\n    deprecated: Use zod v4\n  zod@4.6.6:\n    resolution: {integrity: sha512-YWJjZA==}\n  esbuild@0.28.2:\n    resolution: {integrity: sha512-YWJjZA==}\n    requiresBuild: true\n  insecure-tar@1.0.0:\n    resolution: {tarball: http://mirror.example.com/insecure-tar-1.0.0.tgz}\n  vitest@3.2.7:\n    resolution: {integrity: sha512-YWJjZA==}\n\nsnapshots:\n  '@hono/node-server@1.19.19(hono@4.13.18)':\n    dependencies:\n      hono: 4.13.18\n      zod: 4.6.6\n  hono@4.13.18: {}\n  zod@3.25.76: {}\n  zod@4.6.6: {}\n  vitest@3.2.7:\n    dependencies:\n      esbuild: 0.28.2\n      insecure-tar: 1.0.0\n      zod: 3.25.76\n  esbuild@0.28.2: {}\n  insecure-tar@1.0.0: {}",
+    "keywords": "npm pnpm cargo uv dependencies"
+  },
+  "sem": {
+    "name": "Match versions",
+    "group": "Code & versions",
+    "label": "SemVer range",
+    "sample": "^0.2.3",
+    "second": "Available versions",
+    "extra": "0.1.9, 0.2.0, 0.2.3-beta.1, 0.2.3, 0.2.9, 0.3.0-alpha.1, 0.3.0, 1.0.0",
+    "keywords": "semver dependency"
+  },
+  "glob": {
+    "name": "Check ignore rules",
+    "group": "Code & versions",
+    "label": ".gitignore rules",
+    "sample": "# Build output ignored as directory\nbuild/\n!build/keep.txt\ndist/\n*.log\n*.log",
+    "second": "Paths to check",
+    "extra": ".env\nbuild/keep.txt\nbuild/bundle.js\ncerts/tls.pem\nsrc/lib.rs\napp.log",
+    "keywords": "glob git"
+  },
+  "cron": {
+    "name": "Explain cron",
+    "group": "Developer tools",
+    "label": "Schedule in UTC",
+    "sample": "*/15 9-17 * * 1-5",
+    "keywords": "time jobs"
+  },
+  "id": {
+    "name": "Inspect IDs",
+    "group": "Developer tools",
+    "label": "One ID per line",
+    "sample": "0193f1a2-7b10-7000-8000-000000000001\n0193f1a2-7b20-7000-8000-000000000002\n0193f1a2-7b30-7000-8000-000000000003\n0193f1a2-7b40-7000-8000-000000000004",
+    "keywords": "uuid ulid snowflake ksuid"
+  },
+  "jwt": {
+    "name": "Read a JWT",
+    "group": "Developer tools",
+    "label": "JSON Web Token",
+    "sample": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJzdHVkaW8tYXVkaXQiLCJyb2xlIjoiYWRtaW4iLCJpYXQiOjE3OTc2MDAwMDAsImV4cCI6MTc5NzY5MDAwMH0.66F7rHgAfml7N3V-53G5iE2FNgmdTGFoWFFrNI2DDJI",
+    "keywords": "decode claims expiry"
+  },
+  "cidr": {
+    "name": "Merge IP ranges",
+    "group": "Developer tools",
+    "label": "CIDR ranges, one per line",
+    "sample": "10.0.0.0/24\n10.0.1.0/24\n10.0.1.128/25\n169.254.169.254/32\n::ffff:169.254.169.254/128",
+    "keywords": "network IPv4 IPv6"
+  },
+  "vault-lint": {
+    "name": "Check Markdown links",
+    "group": "Developer tools",
+    "label": "Notes separated by === filename.md ===",
+    "sample": "=== index.md ===\n---\ntitle: Home\ntags: [hub]\nupdated: 2026-12-18\n---\n# Home\nSee [[notes/arch]] and [[missing-doc]].\n\n=== notes/arch.md ===\n---\ntitle: Architecture\ntags: [design]\nupdated: 2026-12-18\n---\n# Arch\nBack to [[index]].\n",
+    "keywords": "vault wiki lint"
+  },
+  "traka-wave": {
+    "name": "Review work sessions",
+    "group": "Developer tools",
+    "label": "Sessions in CSV or JSON lines",
+    "sample": "{\"ts\":\"2026-12-14T09:00:00Z\",\"duration_s\":5400,\"project\":\"wasm-studio\",\"category\":\"build\"}\n{\"ts\":\"2026-12-14T11:00:00Z\",\"duration_s\":900,\"project\":\"ops-triage\",\"category\":\"ops\"}\n{\"ts\":\"2026-12-14T14:30:00Z\",\"duration_s\":7200,\"project\":\"wasm-studio\",\"category\":\"build\"}\n{\"ts\":\"2026-12-15T09:00:00Z\",\"duration_s\":5400,\"project\":\"wasm-studio\",\"category\":\"build\"}\n{\"ts\":\"2026-12-15T14:30:00Z\",\"duration_s\":7200,\"project\":\"wasm-studio\",\"category\":\"test\"}\n{\"ts\":\"2026-12-16T09:00:00Z\",\"duration_s\":5400,\"project\":\"wasm-studio\",\"category\":\"build\"}\n{\"ts\":\"2026-12-17T09:00:00Z\",\"duration_s\":5400,\"project\":\"qr-engine\",\"category\":\"build\"}\n{\"ts\":\"2026-12-17T15:00:00Z\",\"duration_s\":5400,\"project\":\"qr-engine\",\"category\":\"build\"}\n{\"ts\":\"2026-12-18T09:00:00Z\",\"duration_s\":5400,\"project\":\"qr-engine\",\"category\":\"test\"}",
+    "keywords": "focus activity"
+  },
+  "ctx": {
+    "name": "Compare code sizes",
+    "group": "AI & search",
+    "label": "Source code",
+    "sample": "pub struct RingCache<T> {\n    slots: Vec<Option<T>>,\n    head: usize,\n}\n\nimpl<T> RingCache<T> {\n    pub fn with_capacity(cap: usize) -> Self {\n        // Pre-allocate fixed ring buffer\n        let mut slots = Vec::with_capacity(cap);\n        for _ in 0..cap {\n            slots.push(None);\n        }\n        Self { slots, head: 0 }\n    }\n\n    pub fn push(&mut self, item: T) {\n        let idx = self.head % self.slots.len();\n        self.slots[idx] = Some(item);\n        self.head += 1;\n    }\n}",
+    "keywords": "context compression"
+  },
+  "tok": {
+    "name": "Estimate tokens",
+    "group": "AI & search",
+    "label": "Text or prompt",
+    "sample": "Zero-crate Rust WebAssembly tools run offline in V8 with zero host imports and sub-millisecond cold start.",
+    "keywords": "bpe count llm"
+  },
+  "vec": {
+    "name": "Search documents",
+    "group": "AI & search",
+    "label": "Search query",
+    "sample": "Hadamard 1-bit quantization recall",
+    "second": "Documents, one JSON object per line",
+    "extra": "{\"id\": \"1\", \"text\": \"A search index ranks text using term frequency.\"}\n{\"id\": \"2\", \"text\": \"Hadamard transforms improve 1-bit quantization recall.\"}\n{\"id\": \"3\", \"text\": \"A vector index can rescore the best candidates.\"}\n{\"id\": \"4\", \"text\": \"A cache keeps recently used results close.\"}\n{\"id\": \"5\", \"text\": \"Quantization reduces memory use in vector search.\"}\n{\"id\": \"6\", \"text\": \"A web crawler collects pages for search.\"}",
+    "keywords": "vector similarity"
+  },
+  "trace": {
+    "name": "Review AI traces",
+    "group": "AI & search",
+    "label": "Model events in JSON lines",
+    "sample": "{\"ts_ms\":1775030000000,\"session_id\":\"sess-fleet-api\",\"model\":\"claude-opus-4\",\"input_tokens\":980,\"cache_read_tokens\":0,\"cache_write_tokens\":0,\"output_tokens\":62,\"tool\":\"classify_pr\",\"latency_ms\":540,\"status\":\"ok\"}\n{\"ts_ms\":1775030003000,\"session_id\":\"sess-fleet-api\",\"model\":\"claude-opus-4\",\"input_tokens\":1120,\"cache_read_tokens\":0,\"cache_write_tokens\":0,\"output_tokens\":84,\"tool\":\"format_json\",\"latency_ms\":610,\"status\":\"ok\"}\n{\"ts_ms\":1775030006000,\"session_id\":\"sess-fleet-api\",\"model\":\"claude-opus-4\",\"input_tokens\":860,\"cache_read_tokens\":0,\"cache_write_tokens\":0,\"output_tokens\":48,\"tool\":\"extract_tags\",\"latency_ms\":490,\"status\":\"ok\"}\n{\"ts_ms\":1775030009000,\"session_id\":\"sess-fleet-api\",\"model\":\"claude-opus-4\",\"input_tokens\":1240,\"cache_read_tokens\":0,\"cache_write_tokens\":0,\"output_tokens\":92,\"tool\":\"lint_title\",\"latency_ms\":580,\"status\":\"ok\"}\n{\"ts_ms\":1775030013000,\"session_id\":\"sess-fleet-api\",\"model\":\"claude-opus-4\",\"input_tokens\":1040,\"cache_read_tokens\":0,\"cache_write_tokens\":0,\"output_tokens\":74,\"tool\":\"classify_pr\",\"latency_ms\":530,\"status\":\"ok\"}\n{\"ts_ms\":1775030018000,\"session_id\":\"sess-fleet-api\",\"model\":\"claude-opus-4\",\"input_tokens\":4200,\"cache_read_tokens\":26000,\"cache_write_tokens\":0,\"output_tokens\":1180,\"tool\":\"plan_schema\",\"latency_ms\":2340,\"status\":\"ok\"}\n{\"ts_ms\":1775030025000,\"session_id\":\"sess-fleet-api\",\"model\":\"claude-sonnet-4\",\"input_tokens\":1800,\"cache_read_tokens\":29000,\"cache_write_tokens\":0,\"output_tokens\":640,\"tool\":\"edit_file\",\"latency_ms\":890,\"status\":\"ok\"}\n{\"ts_ms\":1775030031000,\"session_id\":\"sess-fleet-api\",\"model\":\"claude-sonnet-4\",\"input_tokens\":1400,\"cache_read_tokens\":31200,\"cache_write_tokens\":0,\"output_tokens\":520,\"tool\":\"edit_file\",\"latency_ms\":820,\"status\":\"ok\"}\n{\"ts_ms\":1775030038000,\"session_id\":\"sess-fleet-api\",\"model\":\"claude-sonnet-4\",\"input_tokens\":1200,\"cache_read_tokens\":33100,\"cache_write_tokens\":0,\"output_tokens\":390,\"tool\":\"run_tests\",\"latency_ms\":1360,\"status\":\"ok\"}\n{\"ts_ms\":1775030044000,\"session_id\":\"sess-fleet-ci\",\"model\":\"gpt-5\",\"input_tokens\":740,\"cache_read_tokens\":0,\"cache_write_tokens\":0,\"output_tokens\":55,\"tool\":\"format_json\",\"latency_ms\":420,\"status\":\"ok\"}\n{\"ts_ms\":1775030047000,\"session_id\":\"sess-fleet-ci\",\"model\":\"gpt-5\",\"input_tokens\":690,\"cache_read_tokens\":0,\"cache_write_tokens\":0,\"output_tokens\":44,\"tool\":\"extract_tags\",\"latency_ms\":390,\"status\":\"ok\"}\n{\"ts_ms\":1775030050000,\"session_id\":\"sess-fleet-ci\",\"model\":\"gpt-5\",\"input_tokens\":910,\"cache_read_tokens\":0,\"cache_write_tokens\":0,\"output_tokens\":78,\"tool\":\"lint_title\",\"latency_ms\":470,\"status\":\"ok\"}\n{\"ts_ms\":1775030053000,\"session_id\":\"sess-fleet-ci\",\"model\":\"gpt-5\",\"input_tokens\":820,\"cache_read_tokens\":0,\"cache_write_tokens\":0,\"output_tokens\":66,\"tool\":\"classify_pr\",\"latency_ms\":440,\"status\":\"ok\"}\n{\"ts_ms\":1775030057000,\"session_id\":\"sess-fleet-ci\",\"model\":\"gpt-5\",\"input_tokens\":3400,\"cache_read_tokens\":19500,\"cache_write_tokens\":0,\"output_tokens\":860,\"tool\":\"review_diff\",\"latency_ms\":1820,\"status\":\"ok\"}\n{\"ts_ms\":1775030063000,\"session_id\":\"sess-fleet-ci\",\"model\":\"gpt-4o-mini\",\"input_tokens\":680,\"cache_read_tokens\":4200,\"cache_write_tokens\":0,\"output_tokens\":95,\"tool\":\"format_json\",\"latency_ms\":185,\"status\":\"ok\"}\n{\"ts_ms\":1775030066000,\"session_id\":\"sess-fleet-ci\",\"model\":\"gemini-2.5-flash\",\"input_tokens\":540,\"cache_read_tokens\":3800,\"cache_write_tokens\":0,\"output_tokens\":82,\"tool\":\"extract_tags\",\"latency_ms\":160,\"status\":\"ok\"}\n{\"ts_ms\":1775030069000,\"session_id\":\"sess-fleet-ci\",\"model\":\"claude-opus-4\",\"input_tokens\":1180,\"cache_read_tokens\":0,\"cache_write_tokens\":0,\"output_tokens\":96,\"tool\":\"format_json\",\"latency_ms\":590,\"status\":\"ok\"}\n{\"ts_ms\":1775030074000,\"session_id\":\"sess-fleet-ci\",\"model\":\"claude-sonnet-4\",\"input_tokens\":1350,\"cache_read_tokens\":24000,\"cache_write_tokens\":0,\"output_tokens\":480,\"tool\":\"git_diff\",\"latency_ms\":410,\"status\":\"ok\"}",
+    "keywords": "llm usage sessions"
+  }
+}

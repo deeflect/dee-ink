@@ -4,7 +4,7 @@
 
 ## Browser tools
 
-- [Website tools](https://dee.ink/tools) for color contrast, SVG, QR codes, metadata, URLs and CSS.
+- [40 browser tools](https://dee.ink/tools#all) for websites, files, media, data and code. Search by name or category. Inputs stay in the browser.
 
 ## Author
 

@@ -2,6 +2,11 @@ import InkCharacter from "@/components/InkCharacter";
 import ToolList from "@/components/ToolList";
 import ScrollProgress from "@/components/ScrollProgress";
 
+const featured = [
+  ["apca", "Contrast"], ["svg", "SVG"], ["qr", "QR codes"],
+  ["meta", "Meta tags"], ["url", "URLs"], ["css", "CSS"],
+];
+
 export default function Home() {
   return (
     <main className="max-w-[900px] mx-auto px-6 sm:px-10 py-16 sm:py-28">
@@ -14,9 +19,13 @@ export default function Home() {
         <p className="mt-3 text-[14px] text-muted tracking-wide">
           Small CLI tools for LLMs and humans. Rust, JSON output, pipe-friendly.
         </p>
-        <a className="mt-4 inline-flex min-h-11 items-center text-sm text-ink underline underline-offset-4 hover:text-text focus-visible:outline-2" href="/tools">
-          Open browser tools
-        </a>
+        <nav aria-label="Browser tools" className="mt-4 flex flex-wrap items-center gap-x-5 text-sm">
+          {featured.map(([id, name]) => <a key={id} href={"/tools#" + id}
+            className="inline-flex min-h-11 items-center hover:text-ink hover:underline underline-offset-4 focus-visible:outline-2">{name}</a>)}
+          <a className="inline-flex min-h-11 items-center text-ink underline underline-offset-4 hover:text-text focus-visible:outline-2" href="/tools#all">
+            All 40 tools
+          </a>
+        </nav>
       </header>
 
       {/* Main content: tools + character */}

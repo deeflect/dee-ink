@@ -2,52 +2,66 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  ArrowLeftRight, ArrowUpRight, Braces, Check, Contrast, Copy, Download,
-  Link as LinkIcon, Menu, PenTool, QrCode, ScanText, Search, X,
+  ArrowLeftRight, ArrowUpRight, Braces, Check, ChevronDown, Contrast, Copy, Download,
+  Link as LinkIcon, Menu, PenTool, QrCode, ScanText, Search, X, FileText, FileCode,
+  Database, Code, Terminal, AudioLines, FileImage, CalendarDays, Type, Image, Table,
+  FileDiff, Clock, Binary, ListFilter, FileKey, FileVideo, FileJson, Network, Hash,
+  Regex, Package, FileSearch, Film, Scan, BookOpen, ChartNoAxesColumn, FolderTree,
 } from "lucide-react";
+import catalog from "./catalog.json";
 
-const tools = {
-  apca: { name: "Color contrast", icon: Contrast, sample: "#2555A0", label: "Text" },
-  svg: { name: "Optimize SVG", icon: PenTool, label: "SVG code",
-    sample: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">\n  <rect x="8" y="8" width="64" height="64" fill="#2555a0" />\n</svg>' },
-  qr: { name: "Make a QR code", icon: QrCode, label: "Text or link", sample: "https://dee.ink/" },
-  meta: { name: "Check meta tags", icon: ScanText, label: "Page HTML",
-    sample: '<title>Field notes from the coast</title>\n<meta name="description" content="A guide to California tide pools.">' },
-  url: { name: "Inspect a URL", icon: LinkIcon, label: "Website URL", sample: "https://example.org/notes?utm_source=newsletter&lang=en" },
-  css: { name: "Check CSS", icon: Braces, label: "CSS",
-    sample: ".button {\n  color: blue;\n  color: #2555a0;\n  padding: 8px 16px;\n}" },
+const tools: Record<Tool, {
+  name: string; label: string; group: string; sample: string; keywords?: string;
+  second?: string; extra?: string; accept?: string;
+}> = catalog;
+type Tool = keyof typeof catalog;
+type Input = string | File;
+const icons: Record<Tool, typeof Copy> = {
+  apca: Contrast, svg: PenTool, qr: QrCode, meta: ScanText, url: LinkIcon, css: Braces,
+  http: Network, ical: CalendarDays, pdf: FileText, font: Type, png: FileImage, diff: Image,
+  media: FileVideo, faststart: Film, lufs: AudioLines, atlas: Scan, json: FileJson, csv: Table,
+  sql: Code, sqlite: Database, yaml: FileCode, wire: Binary, base: Binary, ndjson: ListFilter,
+  patch: FileDiff, openapi: Network, regex: Regex, pkg: Package, sem: ListFilter, glob: FolderTree,
+  cron: Clock, id: Hash, jwt: FileKey, cidr: Network, "vault-lint": BookOpen,
+  "traka-wave": ChartNoAxesColumn, ctx: Terminal, tok: Hash, vec: FileSearch, trace: ChartNoAxesColumn,
 };
-type Tool = keyof typeof tools;
 const ids = Object.keys(tools) as Tool[];
-const defaults = Object.fromEntries(ids.map(id => [id, tools[id].sample])) as Record<Tool, string>;
+const featured = ids.slice(0, 6);
+const groups = [...new Set(ids.map(id => tools[id].group))];
+const all = "All tools";
+const start = "Featured";
 type Result = {
   ratio?: number; normal?: boolean; large?: boolean; aaa?: boolean;
   title?: string; description?: string; output?: string; notes?: string[];
+  details?: string; bytes?: Uint8Array<ArrayBuffer>;
 };
 type Reply = { id: number; result?: Result; error?: string };
 
-function validate(tool: Tool, input: string, bg: string) {
+function validate(tool: Tool, input: Input, bg: Input) {
+  if (tools[tool].accept) return;
+  if (typeof input !== "string" || typeof bg !== "string") return "Enter text.";
+  if (tools[tool].second && !bg.trim() && !["patch", "glob"].includes(tool)) return "Enter both inputs.";
   if (tool === "apca" && ![input, bg].every(c => /^#[a-f0-9]{6}$/i.test(c))) return "Enter six hex digits, like #2555A0.";
-  if (!input.trim()) return "Enter " + tools[tool].label.toLowerCase() + " to see results.";
+  if (!input.trim() && !["patch", "glob"].includes(tool)) return "Enter " + tools[tool].label.toLowerCase() + " to see results.";
   if (tool === "url" && (!URL.canParse(input) || !/^https?:\/\//i.test(input))) return "Enter a full http or https URL.";
   if (tool === "svg" && !/<svg[\s>]/i.test(input)) return "Paste an SVG document.";
 }
 
-function useResult(tool: Tool, input: string, bg: string) {
+function useResult(tool: Tool, input: Input, extra: Input) {
   const request = useRef(0);
   const engine = useRef<Worker | null>(null);
   useEffect(() => () => { engine.current?.terminate(); engine.current = null; }, []);
   const [reply, setReply] = useState<Reply>();
   const [loading, setLoading] = useState(false);
-  const error = validate(tool, input, bg);
+  const error = validate(tool, input, extra);
   useEffect(() => {
     setReply(undefined);
     setLoading(false);
     if (error) return;
     const id = ++request.current;
-    const worker = engine.current ??= new Worker("/wasm/tools.js");
+    const worker = engine.current ??= new Worker("/wasm/tools.js?v=40");
     const loadingTimer = setTimeout(() => setLoading(true), 220);
-    const send = setTimeout(() => worker.postMessage({ id, tool, input, extra: bg }), tool === "apca" ? 0 : 140);
+    const send = setTimeout(() => worker.postMessage({ id, tool, input, extra }), tool === "apca" ? 0 : 140);
     const timeout = setTimeout(() => fail("This took too long. Try a smaller input."), 6500);
     function stop() {
       clearTimeout(loadingTimer);
@@ -71,7 +85,7 @@ function useResult(tool: Tool, input: string, bg: string) {
     };
     worker.onerror = () => fail("Couldn’t load this tool. Reload to try again.");
     return stop;
-  }, [tool, input, bg, error]);
+  }, [tool, input, extra, error]);
   return { result: reply?.result, message: error || reply?.error || (loading ? "Working…" : "") };
 }
 
@@ -125,7 +139,14 @@ function Output({ tool, result }: { tool: Tool; result: Result }) {
   const qr = tool === "qr";
   const file = qr || tool === "svg";
   const svg = file && output ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(output) : undefined;
-  const action = { svg: "Copy SVG", url: "Copy clean URL", css: "Copy minified CSS", qr: "Copy SVG", apca: "", meta: "" }[tool];
+  const action = ({ svg: "Copy SVG", url: "Copy clean URL", css: "Copy minified CSS", qr: "Copy SVG", } as Partial<Record<Tool, string>>)[tool] ?? "Copy result";
+  const [download, setDownload] = useState("");
+  useEffect(() => {
+    if (!result.bytes) return;
+    const url = URL.createObjectURL(new Blob([result.bytes], { type: tool === "faststart" ? "video/mp4" : "image/png" }));
+    setDownload(url);
+    return () => URL.revokeObjectURL(url);
+  }, [tool, result.bytes]);
   return <section className="tool-output" aria-live="polite">
     <div className="result-head">
       <h2>{title}</h2>
@@ -134,31 +155,69 @@ function Output({ tool, result }: { tool: Tool; result: Result }) {
     {description && <p>{description}</p>}
     {qr && svg && <img width="264" height="264" src={svg} alt="Generated QR code" />}
     {output && !qr && <pre>{output}</pre>}
+    {download && tool !== "faststart" && <img className="processed" src={download} alt={tool === "diff" ? "Pixel difference map" : "Compressed PNG"} />}
+    {download && <a download={tool === "faststart" ? "optimized.mp4" : tool === "diff" ? "changes.png" : "compressed.png"} href={download}>
+      <Download />Download {tool === "faststart" ? "MP4" : "PNG"}
+    </a>}
     {svg && <a download={qr ? "qr-code.svg" : "optimized.svg"} href={svg}><Download /> Download SVG</a>}
     {notes && <ul>{notes.length ? notes.slice(0, 50).map((note, index) => <li key={index}>{note}</li>) : <li>No issues found</li>}
       {notes.length > 50 && <li>Showing 50 of {notes.length} findings</li>}</ul>}
+    {result.details && <details>
+      <summary>Full report</summary>
+      <CopyButton text={result.details} label="Copy JSON" />
+      <pre>{result.details.length > 60000 ? result.details.slice(0, 60000) + "\n… Copy JSON for the full report." : result.details}</pre>
+    </details>}
   </section>;
+}
+
+function DataField({ label, value, accept, change, rows }: {
+  label: string; value: Input; accept?: string; change: (value: Input) => void; rows: number;
+}) {
+  return <label className="data-input">
+    {label}
+    {accept ? <span className="file-field">
+      <span>{typeof value === "string" ? "Example · " + value : value.name}</span>
+      <strong>Choose file</strong>
+      <input type="file" accept={accept} aria-label={label} onChange={e => {
+        const file = e.target.files?.[0];
+        if (file) change(file);
+        e.target.value = "";
+      }} />
+    </span> : <textarea spellCheck={false} autoComplete="off" rows={rows} aria-label={label}
+      value={typeof value === "string" ? value : ""} onChange={e => change(e.target.value)} />}
+  </label>;
 }
 
 export default function Toolbox() {
   const [tool, select] = useState<Tool>("apca");
   const [query, search] = useState("");
-  const [values, setValues] = useState(defaults);
-  const [bg, setBg] = useState("#E8EEF7");
+  const [category, setCategory] = useState(start);
+  const [values, setValues] = useState<Partial<Record<Tool, { input: Input; extra: Input }>>>({});
   const menu = useRef<HTMLDialogElement>(null);
-  const input = values[tool];
-  const set = (value: string) => setValues(prev => ({ ...prev, [tool]: value }));
-  const { message, result } = useResult(tool, input, bg);
-  const matches = ids.filter(id => tools[id].name.toLowerCase().includes(query.trim().toLowerCase()));
+  const current = tools[tool];
+  const initial = { input: current.sample, extra: tool === "apca" ? "#E8EEF7" : current.extra ?? "" };
+  const { input, extra } = values[tool] ?? initial;
+  const set = (input: Input, next: Input = extra) => setValues(prev => ({ ...prev, [tool]: { input, extra: next } }));
+  const { message, result } = useResult(tool, input, extra);
+  const q = query.trim().toLowerCase();
+  const matches = q ? ids.filter(id => {
+    const t = tools[id];
+    return [t.name, id, t.group, t.label, t.keywords, t.accept].join(" ").toLowerCase().includes(q);
+  }) : category === start ? featured : category === all ? ids : ids.filter(id => tools[id].group === category);
   useEffect(() => {
     function sync() {
-      const key = location.hash.slice(1) as Tool;
-      select(ids.includes(key) ? key : "apca");
-      menu.current?.close();
+      const key = location.hash.slice(1);
+      const selected = Object.hasOwn(tools, key) ? key as Tool : "apca";
+      select(selected);
+      setCategory(previous => key === "all" ? all : previous === all || previous === tools[selected].group
+        ? previous : featured.includes(selected) ? start : tools[selected].group);
+      window.scrollTo(0, 0);
+      if (key === "all" && !desktop.matches) menu.current?.showModal();
+      else menu.current?.close();
       search("");
     }
-    sync();
     const desktop = matchMedia("(min-width: 801px)");
+    sync();
     const close = () => menu.current?.close();
     desktop.addEventListener("change", close);
     window.addEventListener("hashchange", sync);
@@ -168,16 +227,31 @@ export default function Toolbox() {
     };
   }, []);
 
+  const colors = tool === "apca" && typeof input === "string" && typeof extra === "string";
   const mark = <a className="ink-brand" href="/">dee.ink</a>;
   const nav = <nav aria-label="Browser tools">
-    <label className="find-tool"><Search />{!query && <span>Find a tool</span>}
-      <input type="search" value={query} aria-label="Find a tool" onChange={e => search(e.target.value)} />
+    <label className="find-tool"><Search />
+      <input type="search" value={query} aria-label="Find a tool" placeholder={"Search " + ids.length + " tools"}
+        onChange={e => search(e.target.value)} onKeyDown={e => {
+          if (e.key === "Enter" && matches.length) {
+            location.hash = matches[0];
+            search("");
+            menu.current?.close();
+          }
+        }} />
     </label>
-    {matches.map(id => {
-      const { icon: Icon, name } = tools[id];
-      return <a key={id} href={"#" + id} aria-current={id === tool ? "page" : undefined}
-        onClick={() => { menu.current?.close(); search(""); }}><Icon />{name}</a>;
-    })}
+    {!q && <label className="category">
+      <select aria-label="Tool category" value={category} onChange={e => setCategory(e.target.value)}>
+        {[start, all, ...groups].map(group => <option key={group} value={group}>{group}</option>)}
+      </select><ChevronDown />
+    </label>}
+    <div className="choices" key={q || category}>
+      {matches.map(id => {
+        const Icon = icons[id];
+        return <a key={id} href={"#" + id} aria-current={id === tool ? "page" : undefined}
+          onClick={() => { menu.current?.close(); search(""); }}><Icon />{tools[id].name}</a>;
+      })}
+    </div>
     {!matches.length && <p>No tools found</p>}
   </nav>;
   const cli = <a href="/" className="cli">Command line tools <ArrowUpRight /></a>;
@@ -191,24 +265,27 @@ export default function Toolbox() {
     <aside>{mark}{nav}<img src="/ink-desk.png" alt="" width="144" height="192" />{cli}</aside>
     <section className="workbench" key={tool}>
       <div className="tool-heading"><h1>{tools[tool].name}</h1>
-        {tool === "apca" ? <CopyButton label="Copy colors" text={message ? "" : input + ", " + bg} /> :
-          <button onClick={() => set(tools[tool].sample)}>Reset example</button>}
+        {colors ? <CopyButton label="Copy colors" text={message ? "" : input + ", " + extra} /> :
+          <button onClick={() => set(initial.input, initial.extra)}>Reset example</button>}
       </div>
-      {tool === "apca" ? <>
+      {colors ? <>
         <div className="colors">
           <Color name="Text" value={input} update={set} />
-          <button aria-label="Swap colors" onClick={() => { set(bg); setBg(input); }}><ArrowLeftRight /></button>
-          <Color name="Background" value={bg} update={setBg} />
+          <button aria-label="Swap colors" onClick={() => set(extra, input)}><ArrowLeftRight /></button>
+          <Color name="Background" value={extra} update={value => set(input, value)} />
         </div>
-        <div className="specimen" style={validate(tool, input, bg) ? undefined : { color: input, backgroundColor: bg }}>
+        <div className="specimen" style={validate(tool, input, extra) ? undefined : { color: input, backgroundColor: extra }}>
           <span>Aa</span>The quick brown fox jumps over the lazy dog.
         </div>
         {result?.ratio !== undefined && <ContrastReport result={result} />}
       </> : <>
-        <label className="data-input">{tools[tool].label}
-          <textarea spellCheck={false} autoComplete="off" rows={tool === "qr" || tool === "url" ? 3 : 7}
-            value={input} onChange={e => set(e.target.value)} />
-        </label>
+        <div className="tool-fields">
+          <DataField label={current.label} value={input} accept={current.accept} change={set}
+            rows={["qr", "url", "vec", "cron", "sem", "regex"].includes(tool) ? 3 : current.second ? 5 : 7} />
+          {current.second && <DataField label={current.second} value={extra} accept={current.accept}
+            change={value => set(input, value)} rows={5} />}
+        </div>
+        {current.accept && <p className="local-file">Processed in this tab · Up to 16 MB per file</p>}
         {result && <Output tool={tool} result={result} />}
       </>}
       {message && <p role="status">{message}</p>}

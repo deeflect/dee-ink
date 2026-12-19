@@ -1,0 +1,51 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 450 666] /BleedBox [0 0 450 666] /TrimBox [9 9 441 657] /CropBox [0 0 450 666] /Resources << /Font << /F1 4 0 R >> /XObject << /Im1 7 0 R >> >> /Contents 8 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /TrueType /BaseFont /ABCDEF+Inter-Regular /FontDescriptor 5 0 R >>
+endobj
+5 0 obj
+<< /Type /FontDescriptor /FontName /ABCDEF+Inter-Regular /FontFile2 6 0 R >>
+endobj
+6 0 obj
+<< /Length 4 >>
+stream
+FONT
+endstream
+endobj
+7 0 obj
+<< /Type /XObject /Subtype /Image /Width 1800 /Height 2700 /ColorSpace /DeviceCMYK /BitsPerComponent 8 /Filter /DCTDecode /Length 4 >>
+stream
+JPEG
+endstream
+endobj
+8 0 obj
+<< /Length 30 >>
+stream
+q 432 0 0 648 9 9 cm /Im1 Do Q
+endstream
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000343 00000 n 
+0000000449 00000 n 
+0000000541 00000 n 
+0000000594 00000 n 
+0000000766 00000 n 
+trailer
+<< /Size 9 /Root 1 0 R >>
+startxref
+846
+%%EOF

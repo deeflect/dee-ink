@@ -32,12 +32,9 @@
 .toolbox header { display: none; }
 .toolbox aside, .toolbox nav { display: flex; flex-direction: column; gap: 4px; }
 .toolbox aside { padding-right: 32px; border-right: var(--line); }
-.toolbox aside img { margin-top: auto; }
 .toolbox .ink-brand { font: 500 26px/1.4 var(--font-mono); letter-spacing: -1.5px; width: fit-content; }
 .toolbox .find-tool { position: relative; border-radius: 8px; color: var(--muted); margin: 12px 0 4px; }
 .toolbox .find-tool input { min-width: 0; width: 100%; height: 44px; color: var(--color-text); }
-.toolbox .find-tool span { position: absolute; left: 26px; pointer-events: none; }
-.toolbox .find-tool:focus-within span { display: none; }
 .toolbox .find-tool input:focus-visible { outline: none; }
 .toolbox nav a { padding: 0 12px; gap: 12px; }
 .toolbox nav a[aria-current] { background: var(--color-ink-light); color: var(--color-ink); font-weight: 500; }
@@ -132,4 +129,59 @@
 @media (prefers-reduced-motion: reduce) {
   .toolbox :is(button, a, input, textarea) { transition: none; }
   .toolbox button:active { transform: none; }
+}
+
+/* Keep the search field visible when browsing the full list. */
+.toolbox aside { align-self: start; position: sticky; top: 28px; min-width: 0; }
+.toolbox .category { position: relative; margin-bottom: 6px; }
+.toolbox .category svg { position: absolute; top: 13px; right: 12px; pointer-events: none; }
+.toolbox select {
+  appearance: none;
+  background: var(--color-bg);
+  width: 100%;
+  min-height: 44px;
+  padding: 0 36px 0 12px;
+  border: var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.toolbox .choices { display: grid; gap: 4px; max-height: max(220px, 100dvh - 344px); overflow-y: auto; padding: 4px; margin: -4px; }
+.toolbox .choices a { min-width: 0; }
+.toolbox aside img { margin-top: 28px; }
+.toolbox dialog .choices { max-height: min(48dvh, 420px); }
+.toolbox .find-tool input::placeholder { color: var(--muted); }
+.toolbox .tool-fields { display: grid; gap: 20px; }
+.toolbox .data-input textarea { resize: vertical; }
+.toolbox .file-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px;
+  gap: 12px;
+  min-height: 84px;
+  border-radius: 8px;
+  border: 1px dashed #a8b5c9;
+  background: #f7f9fc;
+  overflow-wrap: anywhere;
+}
+.toolbox .file-field input { cursor: pointer; position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+.toolbox .file-field strong { color: var(--color-ink); flex-shrink: 0; }
+.toolbox .local-file { margin-top: 10px; color: var(--muted); font-size: 13px; }
+.toolbox .processed { max-width: 100%; max-height: 340px; height: auto; object-fit: contain; }
+.toolbox details { border-top: var(--line); margin-top: 20px; }
+.toolbox summary { cursor: pointer; padding: 14px 0; color: var(--muted); }
+.toolbox :is(select, summary):focus-visible, .toolbox .file-field:focus-within {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+.toolbox :is(select, summary, .file-field):active { color: var(--color-ink); }
+@media (hover: hover) and (pointer: fine) {
+  .toolbox :is(select, summary, .file-field):hover { color: var(--color-ink); border-color: var(--color-ink); }
+}
+@media (max-width: 800px) {
+  .toolbox .tool-heading { flex-wrap: wrap; }
+  .toolbox .tool-heading h1 { font-size: clamp(24px, 7vw, 30px); }
+  .toolbox .tool-heading button { margin-left: auto; }
+  .toolbox .file-field { padding: 12px; }
 }
