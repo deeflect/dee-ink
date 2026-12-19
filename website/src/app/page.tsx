@@ -14,6 +14,9 @@ export default function Home() {
         <p className="mt-3 text-[14px] text-muted tracking-wide">
           Small CLI tools for LLMs and humans. Rust, JSON output, pipe-friendly.
         </p>
+        <a className="mt-4 inline-flex min-h-11 items-center text-sm text-ink underline underline-offset-4 hover:text-text focus-visible:outline-2" href="/tools">
+          Open browser tools
+        </a>
       </header>
 
       {/* Main content: tools + character */}

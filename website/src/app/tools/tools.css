@@ -1,0 +1,135 @@
+.toolbox {
+  --muted: #61666d;
+  --line: 1px solid var(--color-border);
+  max-width: 1168px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: 252px minmax(0, 1fr);
+  gap: 64px;
+  padding: 56px 64px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.toolbox :is(a, button, .find-tool, .field) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 8px;
+}
+.toolbox svg { width: 18px; height: 18px; stroke-width: 1.65; flex-shrink: 0; }
+.toolbox :is(button, a, input, textarea) {
+  border-radius: 8px;
+  transition: background-color 120ms ease-out, color 120ms ease-out, transform 120ms ease-out;
+}
+.toolbox :is(button, a, input[type=color]) { cursor: pointer; }
+.toolbox :is(a, button, input, textarea):focus-visible, .toolbox .find-tool:focus-within {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+.toolbox button:active { transform: scale(.97); }
+.toolbox a:active { background-color: var(--color-ink-light); }
+.toolbox button:disabled { opacity: .55; cursor: default; }
+.toolbox header { display: none; }
+.toolbox aside, .toolbox nav { display: flex; flex-direction: column; gap: 4px; }
+.toolbox aside { padding-right: 32px; border-right: var(--line); }
+.toolbox aside img { margin-top: auto; }
+.toolbox .ink-brand { font: 500 26px/1.4 var(--font-mono); letter-spacing: -1.5px; width: fit-content; }
+.toolbox .find-tool { position: relative; border-radius: 8px; color: var(--muted); margin: 12px 0 4px; }
+.toolbox .find-tool input { min-width: 0; width: 100%; height: 44px; color: var(--color-text); }
+.toolbox .find-tool span { position: absolute; left: 26px; pointer-events: none; }
+.toolbox .find-tool:focus-within span { display: none; }
+.toolbox .find-tool input:focus-visible { outline: none; }
+.toolbox nav a { padding: 0 12px; gap: 12px; }
+.toolbox nav a[aria-current] { background: var(--color-ink-light); color: var(--color-ink); font-weight: 500; }
+.toolbox :is(.cli, .tool-heading button, .copy) { color: var(--muted); }
+.workbench { min-width: 0; }
+.workbench :is(.tool-heading, .verdict, .ratio, .result-head), .toolbox header {
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.workbench :is(.tool-heading, .verdict, .ratio, .result-head) { display: flex; }
+.tool-heading { margin-bottom: 36px; }
+.tool-heading h1 { font-size: 38px; font-weight: 500; line-height: 1.15; letter-spacing: -.04em; }
+.colors { display: grid; grid-template-columns: 1fr 44px 1fr; align-items: end; }
+.colors button { justify-content: center; }
+.color-input, .data-input { display: flex; flex-direction: column; gap: 8px; min-width: 0; color: var(--muted); }
+.toolbox .field { border: var(--line); padding: 8px; gap: 12px; border-radius: 8px; }
+.field input[type=color] { width: 28px; height: 28px; padding: 0; flex: none; border-radius: 5px; }
+.field input::-webkit-color-swatch-wrapper { padding: 0; }
+.field input::-webkit-color-swatch { border: 1px solid #00000012; border-radius: 5px; }
+.field input::-moz-color-swatch { border: 1px solid #00000012; border-radius: 5px; }
+.field input[type=text] { color: var(--color-text); font: 14px/1.4 var(--font-mono); min-width: 0; width: 100%; }
+.specimen {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 260px;
+  padding: 36px 40px;
+  margin: 24px 0 32px;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px #00000008;
+  font-size: 20px;
+  letter-spacing: -.025em;
+}
+.specimen span { font-size: 112px; letter-spacing: -.06em; line-height: 1; font-weight: 500; }
+.verdict, .ratio { border-bottom: var(--line); font-variant-numeric: tabular-nums; min-height: 52px; }
+.workbench strong { font-weight: 500; display: inline-flex; gap: 6px; align-items: center; color: var(--color-text); }
+.workbench .ratio { align-items: baseline; padding-bottom: 16px; color: var(--muted); }
+.ratio strong { font-size: 32px; letter-spacing: -1px; }
+.toolbox textarea, .tool-output pre {
+  padding: 16px;
+  color: var(--color-text);
+  font: 14px/1.6 var(--font-mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  border: var(--line);
+  width: 100%;
+}
+.tool-output { margin-top: 32px; overflow-wrap: anywhere; }
+.tool-output h2 { font-size: 22px; font-weight: 500; min-width: 0; letter-spacing: -.025em; }
+.tool-output pre { margin: 16px 0; border-radius: 8px; max-height: 280px; overflow: auto; background: #f7f9fc; }
+.tool-output img { margin: 16px 0; }
+.tool-output :is(li, p), .workbench [role=status] { padding: 16px 0; color: var(--muted); }
+.tool-output li { border-top: var(--line); }
+.tool-output a { color: var(--color-ink); }
+.tool-output .copy { flex-shrink: 0; }
+.toolbox dialog { width: min(352px, 92vw); border-radius: 16px; margin: auto; }
+.toolbox dialog::backdrop { background: #12172255; }
+.toolbox dialog > div { padding: 16px 24px 24px; }
+.toolbox dialog button { float: right; width: 44px; justify-content: center; }
+.toolbox dialog nav { clear: both; margin-bottom: 20px; }
+@media (hover: hover) and (pointer: fine) {
+  .toolbox :is(a, button, input, textarea):hover { color: var(--color-ink); }
+  .toolbox nav a:hover, .colors button:hover, .toolbox input:hover { background-color: #f3f6fa; }
+  .toolbox textarea:hover, .toolbox .field:hover { border-color: #a8b5c9; }
+}
+@media (max-width: 1000px) {
+  .toolbox { padding: 40px 32px; gap: 32px; grid-template-columns: 220px minmax(0, 1fr); }
+  .toolbox aside { padding-right: 20px; }
+}
+@media (max-width: 800px) {
+  .toolbox { display: block; max-width: 680px; padding: 16px 20px 32px; }
+  .toolbox header { display: flex; margin-bottom: 36px; }
+  .toolbox aside { display: none; }
+  .tool-heading { margin-bottom: 24px; }
+  .tool-heading h1 { font-size: 30px; }
+  .tool-heading .copy[aria-label="Copy colors"] span { position: absolute; width: 1px; height: 1px; overflow: hidden; }
+  .tool-heading button { justify-content: end; min-width: 44px; }
+  .specimen { padding: 24px; height: 232px; font-size: 17px; }
+  .specimen span { font-size: 92px; }
+  .toolbox .field { gap: 8px; }
+  .toolbox :is(textarea, input) { font-size: 16px; }
+  .toolbox .field input[type=text] { font-size: 16px; letter-spacing: -.03em; }
+  .tool-output .result-head { flex-wrap: wrap; }
+}
+@media (max-width: 360px) {
+  .toolbox { padding-inline: 12px; }
+  .toolbox .field { gap: 4px; padding: 6px; }
+  .colors { grid-template-columns: 1fr 40px 1fr; }
+  .workbench .ratio { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toolbox :is(button, a, input, textarea) { transition: none; }
+  .toolbox button:active { transform: none; }
+}

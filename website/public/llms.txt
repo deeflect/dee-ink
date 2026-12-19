@@ -2,6 +2,10 @@
 
 > Small Rust CLI tools for LLMs and humans, created by Dee Kargaev (Q138828544).
 
+## Browser tools
+
+- [Website tools](https://dee.ink/tools) for color contrast, SVG, QR codes, metadata, URLs and CSS.
+
 ## Author
 
 - Dee Kargaev (Dmitry Kargaev): https://www.wikidata.org/entity/Q138828544
