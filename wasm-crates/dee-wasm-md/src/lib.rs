@@ -8,6 +8,8 @@ use std::sync::Mutex;
 const MAX_INPUT_BYTES: usize = 4 * 1024 * 1024;
 const MAX_BLOCK_DEPTH: usize = 16;
 const MAX_INLINE_DEPTH: usize = 16;
+/// Bytes scanned by failed inline lookaheads. Each unclosed `[`, `*` or `_` rescans to the end of its block.
+const MAX_INLINE_WORK: usize = 1 << 25;
 const WPM: usize = 220;
 
 static RESULT: Mutex<Vec<u8>> = Mutex::new(Vec::new());
@@ -249,9 +251,19 @@ struct ParseCtx {
     words: usize,
     links: usize,
     code_blocks: usize,
+    inline_work: usize,
 }
 
 impl ParseCtx {
+    fn charge_inline(&mut self, bytes: usize) {
+        let was_open = self.inline_work <= MAX_INLINE_WORK;
+        self.inline_work += bytes;
+        if was_open && self.inline_work > MAX_INLINE_WORK {
+            self.audits
+                .push("Too many unclosed inline markers; the rest is shown as plain text".to_string());
+        }
+    }
+
     fn register_heading(&mut self, level: u8, plain_text: &str) -> String {
         let base = slugify(plain_text);
         let slug = unique_slug(&base, &mut self.used_slugs);
@@ -942,6 +954,7 @@ fn render_inline(
 
     while i < len {
         let b = bytes[i];
+        let can_scan = ctx.inline_work <= MAX_INLINE_WORK;
 
         // 1. Backslash escape
         if b == b'\\' && i + 1 < len && bytes[i + 1].is_ascii_punctuation() {
@@ -953,7 +966,7 @@ fn render_inline(
         }
 
         // 2. Inline code span
-        if b == b'`' {
+        if b == b'`' && can_scan {
             let run = bytes[i..].iter().take_while(|&&c| c == b'`').count();
             if let Some(close_pos) = find_closing_backticks(bytes, i + run, run) {
                 let mut content = &src[i + run..close_pos];
@@ -971,6 +984,7 @@ fn render_inline(
                 i = close_pos + run;
                 continue;
             }
+            ctx.charge_inline(len - i);
             for _ in 0..run {
                 html.push('`');
                 plain.push('`');
@@ -980,7 +994,7 @@ fn render_inline(
         }
 
         // 3. Image ![alt](src)
-        if b == b'!' && i + 1 < len && bytes[i + 1] == b'[' && depth < MAX_INLINE_DEPTH {
+        if b == b'!' && i + 1 < len && bytes[i + 1] == b'[' && depth < MAX_INLINE_DEPTH && can_scan {
             if let Some((alt_raw, url_raw, title_opt, end_pos)) = parse_link_or_image(src, i + 1) {
                 let mut discard_html = String::new();
                 let mut alt_plain = String::new();
@@ -1016,7 +1030,7 @@ fn render_inline(
         }
 
         // 4. Link [text](url)
-        if b == b'[' && !in_link && depth < MAX_INLINE_DEPTH {
+        if b == b'[' && !in_link && depth < MAX_INLINE_DEPTH && can_scan {
             if let Some((label, url_raw, title_opt, end_pos)) = parse_link_or_image(src, i) {
                 let safe_url = sanitize_url(url_raw, false, &mut ctx.audits);
                 ctx.links += 1;
@@ -1037,7 +1051,7 @@ fn render_inline(
         }
 
         // 5. Strikethrough ~~text~~
-        if b == b'~' && i + 1 < len && bytes[i + 1] == b'~' && depth < MAX_INLINE_DEPTH {
+        if b == b'~' && i + 1 < len && bytes[i + 1] == b'~' && depth < MAX_INLINE_DEPTH && can_scan {
             if let Some(close_pos) = find_closing_delim_pair(src, i + 2, b'~') {
                 let inner = &src[i + 2..close_pos];
                 if !inner.is_empty() && !inner.starts_with(' ') && !inner.ends_with(' ') {
@@ -1051,7 +1065,7 @@ fn render_inline(
         }
 
         // 6. Bold / Italic (* or _)
-        if (b == b'*' || b == b'_') && depth < MAX_INLINE_DEPTH {
+        if (b == b'*' || b == b'_') && depth < MAX_INLINE_DEPTH && can_scan {
             let run = bytes[i..].iter().take_while(|&&c| c == b).count();
             let prev_is_word = prev_char(src, i).is_some_and(|c| c.is_alphanumeric());
             let underscore_ok = b != b'_' || !prev_is_word;
@@ -1099,7 +1113,20 @@ fn render_inline(
             }
         }
 
-        // 7. Plain character (HTML-escaped)
+        // 7. Plain character (HTML-escaped). An opener landing here failed a scan to the end of `src`.
+        let scanned = can_scan
+            && depth < MAX_INLINE_DEPTH
+            && match b {
+                b'[' => !in_link,
+                b'!' => bytes.get(i + 1) == Some(&b'['),
+                b'~' => bytes.get(i + 1) == Some(&b'~'),
+                b'*' => true,
+                b'_' => !prev_char(src, i).is_some_and(|c| c.is_alphanumeric()),
+                _ => false,
+            };
+        if scanned {
+            ctx.charge_inline(len - i);
+        }
         let ch = src[i..].chars().next().unwrap();
         escape_html_char(ch, html);
         plain.push(ch);
@@ -1381,15 +1408,9 @@ fn sanitize_url(raw: &str, is_image: bool, audits: &mut Vec<String>) -> String {
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'));
         if is_scheme {
+            // Allowlist: file:, blob:, ms-msdt: and other schemes can reach local files or launch apps.
             match before_colon {
-                "javascript" => {
-                    audits.push("Blocked unsafe javascript: URL (replaced with #)".to_string());
-                    return "#".to_string();
-                }
-                "vbscript" => {
-                    audits.push("Blocked unsafe vbscript: URL (replaced with #)".to_string());
-                    return "#".to_string();
-                }
+                "http" | "https" | "mailto" | "tel" => {}
                 "data" => {
                     let allowed_image = is_image
                         && (normalized.starts_with("data:image/png;")
@@ -1402,7 +1423,10 @@ fn sanitize_url(raw: &str, is_image: bool, audits: &mut Vec<String>) -> String {
                         return "#".to_string();
                     }
                 }
-                _ => {}
+                other => {
+                    audits.push(format!("Blocked unsafe {other}: URL (replaced with #)"));
+                    return "#".to_string();
+                }
             }
         }
     }
@@ -1794,5 +1818,35 @@ Raw <script>evil()</script> and <img src=x onerror=alert(1)>.
             assert!(!html.contains("<table"), "{delim}");
         }
         assert!(compile_markdown("| a |\n| :-: |").html.contains("<table"));
+    }
+
+    #[test]
+    fn unclosed_inline_markers_stay_linear() {
+        for unit in ["[", "__a ", "![", "a *b", "[a](b"] {
+            let input = unit.repeat(250_000 / unit.len());
+            let t0 = std::time::Instant::now();
+            let res = compile_markdown(&input);
+            assert!(t0.elapsed().as_millis() < 2000, "{unit:?} took {:?}", t0.elapsed());
+            assert!(!res.html.is_empty());
+        }
+        // A large normal document keeps its formatting.
+        let doc = "Some **bold**, _em_ and [a link](https://dee.ink) with `code`.\n\n".repeat(3000);
+        let html = compile_markdown(&doc).html;
+        assert_eq!(html.matches("<strong>bold</strong>").count(), 3000);
+        assert_eq!(html.matches("<a href=\"https://dee.ink\">").count(), 3000);
+    }
+
+    #[test]
+    fn only_web_url_schemes_are_kept() {
+        let res = compile_markdown(
+            "[f](file:///etc/passwd) [b](blob:https://dee.ink/1) ![i](filesystem:x) [m](ms-msdt:x) \
+             [h](HTTPS://dee.ink) [r](/docs#a) [q](?a:b) [e](mailto:a@b.c) [t](tel:+1)",
+        );
+        for bad in ["file:", "blob:", "filesystem:", "ms-msdt:"] {
+            assert!(!res.html.contains(bad), "{bad} kept: {}", res.html);
+        }
+        for good in ["HTTPS://dee.ink", "/docs#a", "?a:b", "mailto:a@b.c", "tel:+1"] {
+            assert!(res.html.contains(&format!("href=\"{good}\"")), "{good} lost: {}", res.html);
+        }
     }
 }

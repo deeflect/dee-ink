@@ -1,4 +1,8 @@
-use crate::value::{format_float, Value};
+use crate::value::{format_float, next_char, Value};
+use std::collections::HashMap;
+
+/// Objects with distinct keys multiply into rows × columns cells (15k one-key rows = 225M cells).
+const MAX_CSV_CELLS: usize = 1_000_000;
 
 #[derive(Debug, Clone)]
 pub struct CsvCell {
@@ -32,9 +36,8 @@ pub fn scan_rows(input: &str) -> Result<Vec<Vec<CsvCell>>, String> {
                         break;
                     }
                 } else {
-                    let rest = core::str::from_utf8(&bytes[pos..])
-                        .map_err(|_| format!("CSV error at line {}: invalid UTF-8", line))?;
-                    let ch = rest.chars().next().unwrap();
+                    let ch = next_char(&bytes[pos..])
+                        .ok_or_else(|| format!("CSV error at line {}: invalid UTF-8", line))?;
                     if ch == '\n' {
                         line += 1;
                         buf.push('\n');
@@ -250,18 +253,28 @@ pub fn serialize(val: &Value, notes: &mut Vec<String>) -> Result<String, String>
     }
 
     // Collect header union preserving first-seen insertion order
-    let mut headers: Vec<String> = Vec::new();
+    let mut headers: Vec<&str> = Vec::new();
+    let mut col_of: HashMap<&str, usize> = HashMap::new();
     for item in items {
         if let Value::Map(entries) = item {
             for (k, _) in entries {
-                if !headers.iter().any(|h| h == k) {
-                    headers.push(k.clone());
-                }
+                col_of.entry(k).or_insert_with(|| {
+                    headers.push(k);
+                    headers.len() - 1
+                });
             }
         }
     }
     if headers.is_empty() {
         return Err("CSV output requires objects with at least one key.".to_string());
+    }
+    if headers.len().saturating_mul(items.len()) > MAX_CSV_CELLS {
+        return Err(format!(
+            "CSV output would need {} rows × {} columns. The limit is {} cells.",
+            items.len(),
+            headers.len(),
+            MAX_CSV_CELLS
+        ));
     }
 
     let mut out = String::new();
@@ -274,13 +287,18 @@ pub fn serialize(val: &Value, notes: &mut Vec<String>) -> Result<String, String>
     out.push('\n');
 
     let mut flattened_nested: usize = 0;
+    let mut row: Vec<Option<&Value>> = vec![None; headers.len()];
     for (row_idx, item) in items.iter().enumerate() {
         if let Value::Map(entries) = item {
-            for (col_idx, h) in headers.iter().enumerate() {
+            row.fill(None);
+            for (k, v) in entries {
+                row[col_of[k.as_str()]].get_or_insert(v);
+            }
+            for (col_idx, cell) in row.iter().enumerate() {
                 if col_idx > 0 {
                     out.push(',');
                 }
-                if let Some((_, v)) = entries.iter().find(|(k, _)| k == h) {
+                if let Some(v) = cell {
                     match v {
                         Value::Null => {}
                         Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),

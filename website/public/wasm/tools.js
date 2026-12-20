@@ -56,6 +56,19 @@ function vaultBundle(input) {
   return new Blob(chunks).arrayBuffer().then(buffer => new Uint8Array(buffer));
 }
 
+// The SVG engine keeps scripts and event handlers. Strip them, then refuse anything still able to run code.
+function inertSvg(svg) {
+  const safeLink = /^\s*(#|https?:\/\/|data:image\/(png|jpe?g|gif|webp)[;,])/i;
+  const output = svg
+    .replace(/<(script|foreignObject)\b[^>]*\/>|<(script|foreignObject)\b[\s\S]*?<\/\2\s*>/gi, "")
+    .replace(/\s+on[\w.:-]*\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/\s+(xlink:)?href\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, (attr, _, value) =>
+      safeLink.test(value.replace(/^["']/, "")) ? attr : "");
+  if (/<\/?\s*(script|foreignObject|iframe|embed|object)\b|[\s"'/]on[\w.:-]*\s*=|javascript:|<(set|animate)\b[^>]*attributeName\s*=\s*["']?(xlink:)?href/i.test(output))
+    throw Error("This SVG contains scripts the optimizer can’t remove. Remove them and try again.");
+  return { output, notes: output === svg ? [] : ["Removed scripts, event handlers and unsafe links."] };
+}
+
 function lockfile(text) {
   if (text.includes("lockfileVersion:")) return "pnpm-lock.yaml";
   if (text.includes("[[package]]")) return text.includes("requires-python") ? "uv.lock" : "Cargo.lock";
@@ -196,7 +209,7 @@ function describe(tool, item) {
     case "apca":
       return { ratio: item.wcag_ratio, normal: item.wcag_aa_normal, large: item.wcag_aa_large, aaa: item.wcag_aaa_normal };
     case "svg":
-      return { output: item.optimized_svg, title: item.bytes_before + " B to " + item.bytes_after + " B" };
+      return { ...inertSvg(item.optimized_svg), title: item.bytes_before + " B to " + item.bytes_after + " B" };
     case "qr":
       return { output: item.svg, title: "QR code" };
     case "meta":

@@ -149,4 +149,27 @@ await timed("regex", "/(?:(?:(?:(?:){200}){200}){200}){200}/", "aaaa", /repeats 
 await timed("sql", "(SELECT ".repeat(15000) + "1" + ")".repeat(15000), "format", /nest more than 64/);
 await timed("color", "oklch(0.5 0.1 1e308turn)", "ink", /Non-finite hue/);
 
+// Second audit pass: unclosed markers, long flows, sparse tables, long strings and script in SVG.
+const fast = async (tool, input, extra) => {
+  const started = performance.now();
+  const result = await run(tool, input, extra);
+  assert.ok(performance.now() - started < 2000, tool + " " + input.slice(0, 12));
+  return result;
+};
+for (const unit of ["[", "__a ", "a *b", "![a]("]) assert.ok((await fast("md", unit.repeat(250000 / unit.length), "html")).output);
+const unsafeLinks = await run("md", "[f](file:///etc/passwd) [b](blob:https://dee.ink/1) [ok](https://dee.ink)", "html");
+assert.doesNotMatch(unsafeLinks.output, /file:|blob:/);
+assert.match(unsafeLinks.output, /href="https:\/\/dee.ink"/);
+assert.equal((await fast("fmt", "a: [\n" + "1,\n".repeat(80000) + "1]\n", "json")).output.match(/1/g).length, 80001);
+await timed("fmt", "[" + Array.from({ length: 15000 }, (_, i) => `{"k${i}":1}`).join(",") + "]", "csv", /limit/);
+await timed("fmt", Array.from({ length: 300 }, (_, i) => " ".repeat(i * 2) + "- a:").join("\n") + " 1\n", "json", /depth/);
+assert.match((await fast("fmt", JSON.stringify({ a: "xé".repeat(80000) }), "yaml")).output, /^a: xéxé/);
+assert.equal((await fast("fmt", "a,b\n" + '"long quoted cell, with comma",1\n'.repeat(7000), "json")).title, "CSV → JSON · 7000 rows · 2 columns");
+const hostileSvg = await run("svg", '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(1)</script>' +
+  '<defs><path id="p" d="M0 0L5 5"/></defs><use href="#p"/><a href="javascript:alert(2)"><rect width="4" height="4" onclick="alert(3)"/></a></svg>');
+assert.doesNotMatch(hostileSvg.output, /script|onload|onclick|javascript/i);
+assert.match(hostileSvg.output, /href="#p"/);
+assert.match(hostileSvg.notes[0], /Removed scripts/);
+await assert.rejects(run("svg", '<svg xmlns="http://www.w3.org/2000/svg"><set attributeName="href" to="javascript:alert(1)"/></svg>'), /scripts/);
+
 console.log("45 examples, custom inputs, output round trips, file limits and error recovery passed.");

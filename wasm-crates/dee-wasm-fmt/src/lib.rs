@@ -651,4 +651,55 @@ flag = true
         }
         expect_ok_output(&("a.".repeat(100) + "b = 1"), "json");
     }
+
+    #[test]
+    fn compact_yaml_sequences_count_toward_depth() {
+        let nest = |d: usize| (0..d).map(|i| format!("{}- a:", " ".repeat(i * 2))).collect::<Vec<_>>().join("\n") + " 1\n";
+        assert!(expect_err(&nest(300), "json").contains("depth"));
+        assert!(expect_err(&("- - a\n".to_string() + &(1..300).map(|i| format!("{}- - a", "  ".repeat(i))).collect::<Vec<_>>().join("\n")), "json").contains("depth"));
+        expect_ok_output(&nest(100), "json");
+    }
+
+    #[test]
+    fn long_multiline_yaml_flow_is_linear() {
+        let input = format!("a: [\n{}1]\n", "1,\n".repeat(80_000));
+        let t0 = std::time::Instant::now();
+        let (_, out, _) = expect_ok_output(&input, "json");
+        assert!(t0.elapsed().as_millis() < 2000, "{:?}", t0.elapsed());
+        assert_eq!(out.matches('1').count(), 80_001);
+        let (_, out, _) = expect_ok_output("a: [x, 'it''s',\n  \"q]\", {b: 1}]\nc: 2\n", "json");
+        assert!(out.contains("it's") && out.contains("q]") && out.contains("\"c\": 2"), "{out}");
+    }
+
+    #[test]
+    fn sparse_csv_output_is_capped() {
+        let sparse = format!("[{}]", (0..15_000).map(|i| format!("{{\"k{i}\":1}}")).collect::<Vec<_>>().join(","));
+        let t0 = std::time::Instant::now();
+        assert!(expect_err(&sparse, "csv").contains("limit"));
+        assert!(t0.elapsed().as_millis() < 2000, "{:?}", t0.elapsed());
+        let rows = format!("[{}]", (0..6000).map(|i| format!("{{\"id\":{i},\"name\":\"n{i}\",\"ok\":true}}")).collect::<Vec<_>>().join(","));
+        let (_, csv, _) = expect_ok_output(&rows, "csv");
+        assert!(csv.starts_with("id,name,ok\n0,n0,true\n") && csv.ends_with("5999,n5999,true"), "{}", &csv[..40]);
+        let (_, csv, _) = expect_ok_output(r#"[{"a":1},{"b":2,"a":3}]"#, "csv");
+        assert_eq!(csv, "a,b\n1,\n3,2");
+    }
+
+    #[test]
+    fn long_strings_parse_in_linear_time() {
+        let long = "xé😀".repeat(30_000);
+        let rows = format!("a,b\n{}", "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",1\n".repeat(4500));
+        for (input, opt) in [
+            (format!("{{\"a\":\"{long}\"}}"), "yaml"),
+            (format!("a = \"{long}\"\n"), "json"),
+            (format!("a = \"\"\"\n{long}\"\"\"\n"), "json"),
+            (format!("a = '''\n{long}'''\n"), "json"),
+            (format!("a,b\n\"{long}\",1\n"), "json"),
+            (rows, "json"),
+        ] {
+            let t0 = std::time::Instant::now();
+            let (_, out, _) = expect_ok_output(&input, opt);
+            assert!(t0.elapsed().as_millis() < 1000, "{opt} {:?}", t0.elapsed());
+            assert!(out.contains("xé😀xé😀") || out.contains("xxxxxxxx"), "{}", &out[..60]);
+        }
+    }
 }

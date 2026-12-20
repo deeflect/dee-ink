@@ -1,4 +1,4 @@
-use crate::value::{format_float, Value};
+use crate::value::{format_float, next_char, Value};
 use std::fmt::Write as _;
 
 const MAX_DEPTH: usize = 256;
@@ -252,9 +252,8 @@ impl<'a> Parser<'a> {
                     self.parse_escape(&mut out)?;
                 }
                 _ => {
-                    let rest = core::str::from_utf8(&self.src[self.pos..])
-                        .map_err(|_| self.err("invalid UTF-8 in string"))?;
-                    let ch = rest.chars().next().unwrap();
+                    let ch = next_char(&self.src[self.pos..])
+                        .ok_or_else(|| self.err("invalid UTF-8 in string"))?;
                     out.push(ch);
                     self.pos += ch.len_utf8();
                 }
@@ -300,9 +299,8 @@ impl<'a> Parser<'a> {
             } else if b == b'\r' {
                 self.advance();
             } else {
-                let rest = core::str::from_utf8(&self.src[self.pos..])
-                    .map_err(|_| self.err("invalid UTF-8 in multiline string"))?;
-                let ch = rest.chars().next().unwrap();
+                let ch = next_char(&self.src[self.pos..])
+                    .ok_or_else(|| self.err("invalid UTF-8 in multiline string"))?;
                 if ch == '\n' {
                     self.line += 1;
                 }
@@ -401,9 +399,8 @@ impl<'a> Parser<'a> {
             if b == b'\r' {
                 self.advance();
             } else {
-                let rest = core::str::from_utf8(&self.src[self.pos..])
-                    .map_err(|_| self.err("invalid UTF-8 in multiline literal string"))?;
-                let ch = rest.chars().next().unwrap();
+                let ch = next_char(&self.src[self.pos..])
+                    .ok_or_else(|| self.err("invalid UTF-8 in multiline literal string"))?;
                 if ch == '\n' {
                     self.line += 1;
                 }

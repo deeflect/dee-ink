@@ -71,6 +71,16 @@ impl Value {
     }
 }
 
+/// First char of `bytes`. Decodes a 4-byte window: validating the whole rest per char was quadratic.
+pub fn next_char(bytes: &[u8]) -> Option<char> {
+    let window = &bytes[..bytes.len().min(4)];
+    let valid = match core::str::from_utf8(window) {
+        Ok(s) => s,
+        Err(e) => core::str::from_utf8(&window[..e.valid_up_to()]).ok()?,
+    };
+    valid.chars().next()
+}
+
 pub fn map_insert(map: &mut Vec<(String, Value)>, key: String, val: Value) {
     if let Some((_, existing)) = map.iter_mut().find(|(k, _)| k == &key) {
         *existing = val;

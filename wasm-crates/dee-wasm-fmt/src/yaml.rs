@@ -102,11 +102,16 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_node(&mut self, expected_indent: usize) -> Result<Value, String> {
+        self.nested(|p| p.parse_node_inner(expected_indent))
+    }
+
+    /// Counts a nesting level. Compact sequences recurse without passing through `parse_node`.
+    fn nested(&mut self, f: impl FnOnce(&mut Self) -> Result<Value, String>) -> Result<Value, String> {
         self.depth += 1;
         if self.depth > MAX_DEPTH {
             return Err("YAML error: maximum nesting depth exceeded".to_string());
         }
-        let res = self.parse_node_inner(expected_indent);
+        let res = f(self);
         self.depth -= 1;
         res
     }
@@ -206,7 +211,7 @@ impl<'a> Parser<'a> {
                         break;
                     };
                     if next_indent == item_col && is_seq_item(&next_line[next_indent..]) {
-                        let more = self.parse_sequence(item_col)?;
+                        let more = self.nested(|p| p.parse_sequence(item_col))?;
                         if let Value::Array(mut extra) = more {
                             nested.append(&mut extra);
                         }
@@ -292,7 +297,7 @@ impl<'a> Parser<'a> {
                 // items:
                 // - a
                 if next_indent == parent_indent && is_seq_item(&next_line[next_indent..]) {
-                    return self.parse_sequence(next_indent);
+                    return self.nested(|p| p.parse_sequence(next_indent));
                 }
             }
             return Ok(Value::Null);
@@ -395,7 +400,10 @@ impl<'a> Parser<'a> {
 
     fn collect_flow_text(&mut self, first: &str, start_line: usize) -> Result<String, String> {
         let mut buf = String::from(first);
-        while !flow_is_balanced(&buf) {
+        // Rescanning the whole buffer per line was quadratic; carry the scan state instead.
+        let mut scan = FlowScan::default();
+        scan.feed(first);
+        while !scan.balanced() {
             if self.idx >= self.lines.len() {
                 return Err(format!(
                     "YAML error at line {}: unclosed flow collection",
@@ -405,8 +413,10 @@ impl<'a> Parser<'a> {
             let next = strip_comment(self.lines[self.idx].raw).trim();
             self.idx += 1;
             if !next.is_empty() {
+                let start = buf.len();
                 buf.push(' ');
                 buf.push_str(next);
+                scan.feed(&buf[start..]);
             }
         }
         Ok(buf)
@@ -557,43 +567,52 @@ fn split_mapping_entry(s: &str) -> Option<(&str, &str)> {
     Some((key, val))
 }
 
-fn flow_is_balanced(s: &str) -> bool {
-    let bytes = s.as_bytes();
-    let mut in_single = false;
-    let mut in_double = false;
-    let mut escaped = false;
-    let mut depth: i32 = 0;
-    let mut i = 0;
-    while i < bytes.len() {
-        let b = bytes[i];
-        if in_double {
-            if escaped {
-                escaped = false;
-            } else if b == b'\\' {
-                escaped = true;
-            } else if b == b'"' {
-                in_double = false;
-            }
-        } else if in_single {
-            if b == b'\'' {
-                if i + 1 < bytes.len() && bytes[i + 1] == b'\'' {
-                    i += 1;
-                } else {
-                    in_single = false;
+#[derive(Default)]
+struct FlowScan {
+    in_single: bool,
+    in_double: bool,
+    escaped: bool,
+    depth: i32,
+}
+
+impl FlowScan {
+    fn feed(&mut self, s: &str) {
+        let bytes = s.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() {
+            let b = bytes[i];
+            if self.in_double {
+                if self.escaped {
+                    self.escaped = false;
+                } else if b == b'\\' {
+                    self.escaped = true;
+                } else if b == b'"' {
+                    self.in_double = false;
+                }
+            } else if self.in_single {
+                if b == b'\'' {
+                    if i + 1 < bytes.len() && bytes[i + 1] == b'\'' {
+                        i += 1;
+                    } else {
+                        self.in_single = false;
+                    }
+                }
+            } else {
+                match b {
+                    b'"' => self.in_double = true,
+                    b'\'' => self.in_single = true,
+                    b'[' | b'{' => self.depth += 1,
+                    b']' | b'}' => self.depth -= 1,
+                    _ => {}
                 }
             }
-        } else {
-            match b {
-                b'"' => in_double = true,
-                b'\'' => in_single = true,
-                b'[' | b'{' => depth += 1,
-                b']' | b'}' => depth -= 1,
-                _ => {}
-            }
+            i += 1;
         }
-        i += 1;
     }
-    !in_single && !in_double && depth <= 0
+
+    fn balanced(&self) -> bool {
+        !self.in_single && !self.in_double && self.depth <= 0
+    }
 }
 
 fn parse_key(raw: &str, line_no: usize) -> Result<String, String> {
