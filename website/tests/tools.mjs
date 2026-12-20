@@ -107,6 +107,12 @@ const jwtValid = await run("jwt", `Bearer ${h64}.${p64}.${sig}`, "topsecret");
 assert.match(jwtValid.title, /Signature valid/i);
 const jwtBad = await run("jwt", `${h64}.${p64}.${sig}`, "wrong");
 assert.match(jwtBad.notes.join("\n"), /INVALID/i);
+// An all-digit secret is still a secret, not a timestamp.
+const digitSig = createHmac("sha256", "123456").update(`${h64}.${p64}`).digest("base64url");
+assert.match((await run("jwt", `${h64}.${p64}.${digitSig}`, "123456")).title, /Signature valid/);
+assert.match((await run("jwt", `${h64}.${p64}.${digitSig}`, "1234567")).title, /Signature INVALID/);
+const toolbox = await readFile(new URL("../src/app/tools/Toolbox.tsx", import.meta.url), "utf8");
+assert.doesNotMatch(toolbox, /className="result" aria-live/, "live region must not wrap the whole output");
 
 // 12: Cron parser + leap year jump-ahead
 const cron = await run("cron", "0 0 29 2 *", "1767225600");

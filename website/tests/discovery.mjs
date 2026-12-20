@@ -26,4 +26,5 @@ for (const guide of Object.values(guides)) {
   for (const id of guide.related) assert(md.includes("/tools/" + guides[id].slug + ")"), path);
   assert(readFileSync("out/cards/" + guide.slug + ".png").length > 1000);
 }
+assert(read("tools.html").includes('property="og:image" content="https://dee.ink/cards/home.png"'), "tools og:image");
 console.log("Discovery checks passed for " + slugs.length + " tools.");

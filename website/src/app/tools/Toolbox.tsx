@@ -249,9 +249,10 @@ function Output({ tool, result }: { tool: Tool; result: Result }) {
     tool === "md" ||
     tool === "fmt";
   return (
-    <section className="result" aria-live="polite">
+    <section className="result">
       <div className="spread">
-        <div>
+        {/* Announce the summary only, not the whole formatted output on every keystroke. */}
+        <div aria-live="polite">
           <h2>{label}</h2>
           {tool === "cron" && <p>{title}</p>}
           {description && !short && <p>{description}</p>}
