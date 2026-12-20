@@ -56,17 +56,87 @@ function vaultBundle(input) {
   return new Blob(chunks).arrayBuffer().then(buffer => new Uint8Array(buffer));
 }
 
-// The SVG engine keeps scripts and event handlers. Strip them, then refuse anything still able to run code.
+// The SVG engine keeps scripts and event handlers. Workers have no DOMParser, so read its output as strict XML
+// and cut only dangerous elements and attributes. Text is never matched; anything not well-formed is refused.
+const xmlEntities = { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" };
+const svgError = {
+  malformed: "This SVG isn’t well-formed XML. Check that every tag is closed and try again.",
+  unsafe: "This SVG contains scripts the optimizer can’t remove. Remove them and try again.",
+};
+
+function xmlValue(raw) {
+  if (/&(?!(?:lt|gt|amp|quot|apos|#\d{1,7}|#x[\dA-Fa-f]{1,6});)/.test(raw)) throw Error(svgError.malformed);
+  return raw.replace(/&(#x?)?([^;]+);/g, (_, num, v) => {
+    if (!num) return xmlEntities[v];
+    const code = parseInt(v, num === "#x" ? 16 : 10);
+    return code > 0x10ffff ? "\ufffd" : String.fromCodePoint(code);
+  });
+}
+
+// Browsers drop tabs and newlines anywhere in a URL and trim leading controls and spaces before the scheme.
+function unsafeUrl(value, element, attr) {
+  const url = value.replace(/[\t\n\r]/g, "").replace(/^[\0- ]+/, "").toLowerCase();
+  if (/^(javascript|vbscript):/.test(url)) return true;
+  if (!url.startsWith("data:") || !/^(href|src)$/.test(attr)) return false;
+  // An <image> renders SVG without scripts; <use> and links would not.
+  return !url.startsWith("data:image/") || url.startsWith("data:image/svg") && element !== "image";
+}
+
 function inertSvg(svg) {
-  const safeLink = /^\s*(#|https?:\/\/|data:image\/(png|jpe?g|gif|webp)[;,])/i;
-  const output = svg
-    .replace(/<(script|foreignObject)\b[^>]*\/>|<(script|foreignObject)\b[\s\S]*?<\/\2\s*>/gi, "")
-    .replace(/\s+on[\w.:-]*\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-    .replace(/\s+(xlink:)?href\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, (attr, _, value) =>
-      safeLink.test(value.replace(/^["']/, "")) ? attr : "");
-  if (/<\/?\s*(script|foreignObject|iframe|embed|object)\b|[\s"'/]on[\w.:-]*\s*=|javascript:|<(set|animate)\b[^>]*attributeName\s*=\s*["']?(xlink:)?href/i.test(output))
-    throw Error("This SVG contains scripts the optimizer can’t remove. Remove them and try again.");
-  return { output, notes: output === svg ? [] : ["Removed scripts, event handlers and unsafe links."] };
+  const token = /<!--([\s\S]*?)-->|<!\[CDATA\[([\s\S]*?)\]\]>|<\?([\s\S]*?)\?>|<!DOCTYPE[^[<>]*>|<\/([^\s/>]+)\s*>|<([^\s/>!?"'<=]+)((?:\s+[^\s=/>"'<]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/?)>|[^<]+/gy;
+  const attribute = /\s+([^\s=/>"'<]+)\s*=\s*("[^"<]*"|'[^'<]*')/g;
+  const removed = { script: 0, "embedded object": 0, "event handler": 0, "unsafe link": 0 };
+  const stack = [], out = [];
+  let skipDepth = -1, root = false, m;
+  while (token.lastIndex < svg.length) {
+    const at = token.lastIndex;
+    if (!(m = token.exec(svg))) throw Error(svgError.malformed);
+    const [whole, comment, cdata, pi, close, name, attrs, selfClose] = m;
+    const keep = skipDepth < 0;
+    if (comment !== undefined) {
+      if (comment.includes("--")) throw Error(svgError.malformed);
+      // An HTML parser would end this comment early, so inline markup in it could run.
+      if (/^-?>|</.test(comment)) throw Error(svgError.unsafe);
+    } else if (cdata !== undefined) {
+      if (!stack.length) throw Error(svgError.malformed);
+      // HTML reads CDATA in <title> and <desc> as a bogus comment, so markup inside could run when inlined.
+      if (cdata.includes("<")) throw Error(svgError.unsafe);
+    } else if (pi !== undefined) {
+      if (!/^xml\s[^<>]*$/.test(pi)) throw Error(svgError.unsafe);
+    } else if (close) {
+      if (stack.pop() !== close) throw Error(svgError.malformed);
+      if (stack.length === skipDepth) { skipDepth = -1; continue; }
+    } else if (name) {
+      if (!stack.length && root) throw Error(svgError.malformed);
+      root = true;
+      const element = name.split(":").pop().toLowerCase();
+      if (!selfClose) stack.push(name);
+      if (!keep) continue;
+      const kind = /^script$/.test(element) ? "script" : /^(foreignobject|iframe|embed|object)$/.test(element) ? "embedded object" : "";
+      if (kind) {
+        removed[kind]++;
+        if (!selfClose) skipDepth = stack.length - 1;
+        continue;
+      }
+      let kept = "";
+      for (const [attr, attrName, quoted] of attrs.matchAll(attribute)) {
+        const local = attrName.split(":").pop().toLowerCase();
+        const value = xmlValue(quoted.slice(1, -1));
+        if (/^(set|animate)/.test(element)) {
+          // Refuse animations that would swap a link to script; the values list is split by semicolons.
+          if (value.split(";").some(v => unsafeUrl(v, "", "href"))) throw Error(svgError.unsafe);
+        } else if (local.startsWith("on")) { removed["event handler"]++; continue; }
+        else if (unsafeUrl(value, element, local)) { removed["unsafe link"]++; continue; }
+        kept += attr;
+      }
+      out.push(kept === attrs ? whole : "<" + name + kept + whole.slice(1 + name.length + attrs.length));
+      continue;
+    } else if (!stack.length && whole.trim() && !whole.startsWith("<!DOCTYPE")) throw Error(svgError.malformed);
+    if (keep) out.push(svg.slice(at, token.lastIndex));
+  }
+  if (stack.length || !root) throw Error(svgError.malformed);
+  const parts = Object.entries(removed).filter(([, n]) => n).map(([label, n]) => count(n, label));
+  return { output: out.join(""), notes: parts.length ? ["Removed " + new Intl.ListFormat("en").format(parts) + "."] : [] };
 }
 
 function lockfile(text) {

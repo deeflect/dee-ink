@@ -5,9 +5,10 @@ import { runInNewContext } from "node:vm";
 const file = new URL("../public/wasm/tools.js", import.meta.url);
 let response;
 const self = { postMessage: value => { response = value; } };
-runInNewContext(await readFile(file, "utf8"), {
-  self, TextEncoder, TextDecoder, WebAssembly, Blob, atob, fetch: async path => new Response(await readFile(new URL(path, file))),
-});
+const worker = {
+  self, TextEncoder, TextDecoder, WebAssembly, Blob, atob, Intl, fetch: async path => new Response(await readFile(new URL(path, file))),
+};
+runInNewContext(await readFile(file, "utf8"), worker);
 async function run(tool, input, extra) {
   await self.onmessage({ data: { id: 42, tool, input, extra } });
   assert.equal(response.id, 42);
@@ -175,7 +176,56 @@ const hostileSvg = await run("svg", '<svg xmlns="http://www.w3.org/2000/svg" onl
   '<defs><path id="p" d="M0 0L5 5"/></defs><use href="#p"/><a href="javascript:alert(2)"><rect width="4" height="4" onclick="alert(3)"/></a></svg>');
 assert.doesNotMatch(hostileSvg.output, /script|onload|onclick|javascript/i);
 assert.match(hostileSvg.output, /href="#p"/);
-assert.match(hostileSvg.notes[0], /Removed scripts/);
+assert.deepEqual([...hostileSvg.notes], ["Removed 1 script, 2 event handlers, and 1 unsafe link."]);
 await assert.rejects(run("svg", '<svg xmlns="http://www.w3.org/2000/svg"><set attributeName="href" to="javascript:alert(1)"/></svg>'), /scripts/);
+
+// SVG cleaning parses the markup: text and ordinary links pass, only parsed elements and attributes are cut.
+const svgNs = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">';
+const cleanSvg = async body => {
+  const result = await run("svg", svgNs + body + "</svg>");
+  assert.equal(worker.inertSvg(result.output).output, result.output);
+  return result;
+};
+for (const label of ["Turn on = off", "Set one = 1", "Never use javascript: links"]) {
+  const result = await cleanSvg(`<text x="1" y="9">${label}</text>`);
+  assert.ok(result.output.includes(`>${label}</text></svg>`), label);
+  assert.deepEqual([...result.notes], [], label);
+}
+const keptLinks = await cleanSvg('<desc>javascript: is text here</desc><a href="https://example.com/online=1?onclick=2"><image href="photo.jpg" width="4" height="4"/></a>' +
+  '<image href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E" width="4" height="4"/>');
+assert.match(keptLinks.output, /href="https:\/\/example.com\/online=1\?onclick=2"/);
+assert.match(keptLinks.output, /href="photo.jpg"/);
+assert.match(keptLinks.output, /href="data:image\/svg\+xml,/);
+assert.deepEqual([...keptLinks.notes], []);
+const figma = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">' +
+  '<g clip-path="url(#clip0_1_2)" filter="url(#f)"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Z" fill="url(#paint0_linear)"/>' +
+  '<rect x="4" y="4" width="16" height="16" rx="3" fill="url(#pattern0)"/><text x="2" y="22" font-family="Inter" font-size="4">Q&amp;A &lt;one = 1&gt;</text></g>' +
+  '<defs><filter id="f" x="0" y="0" width="24" height="24" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="1"/></filter>' +
+  '<pattern id="pattern0" patternContentUnits="objectBoundingBox" width="1" height="1"><use xlink:href="#image0" transform="scale(0.01)"/></pattern>' +
+  '<linearGradient id="paint0_linear" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse"><stop stop-color="#FF5C00"/><stop offset="1" stop-color="#7000FF" stop-opacity="0.5"/></linearGradient>' +
+  '<clipPath id="clip0_1_2"><rect width="24" height="24" fill="white"/></clipPath>' +
+  '<image id="image0" width="100" height="100" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="/></defs></svg>';
+assert.equal(worker.inertSvg(figma).output, figma);
+assert.equal(worker.inertSvg(figma).notes.length, 0);
+assert.equal((await run("svg", figma)).notes.length, 0);
+const cleaned = async (input, note) => {
+  const result = await run("svg", input);
+  assert.doesNotMatch(result.output, /script|onload|alert|data:image\/svg/i, input);
+  assert.deepEqual([...result.notes], [note], input);
+};
+await cleaned(svgNs + '<a href="JaVa\nScRiPt:alert(1)"><rect width="4" height="4"/></a></svg>', "Removed 1 unsafe link.");
+await cleaned(svgNs + '<a xlink:href="&#106;avascript:alert(1)"><rect width="4" height="4"/></a></svg>', "Removed 1 unsafe link.");
+await cleaned(svgNs + '<a href=" &#x09;vbscript:alert(1)"><rect width="4" height="4"/></a></svg>', "Removed 1 unsafe link.");
+await cleaned('<svg xmlns="http://www.w3.org/2000/svg" onload=alert(1)><rect width="4" height="4"/></svg>', "Removed 1 event handler.");
+await cleaned(svgNs + '<use href="data:image/svg+xml,%3Csvg id=%22x%22 xmlns=%22http://www.w3.org/2000/svg%22/%3E#x"/></svg>', "Removed 1 unsafe link.");
+await cleaned(svgNs + '<svg><script>alert(1)</script><svg><script href="x.js"/></svg><rect width="4" height="4"/></svg></svg>', "Removed 2 scripts.");
+assert.deepEqual([...worker.inertSvg(svgNs + '<foreignObject><div onclick="alert(1)">x</div></foreignObject><rect width="4"/></svg>').notes], ["Removed 1 embedded object."]);
+await assert.rejects(run("svg", svgNs + '<animate attributeName="href" values="#a;javascript:alert(1)"/></svg>'), /scripts/);
+await assert.rejects(run("svg", svgNs + '<set attributeName="xlink:href" to="JAVASCRIPT:alert(1)"/></svg>'), /scripts/);
+await assert.rejects(run("svg", svgNs + '<title><![CDATA[><img src=x onerror=alert(1)>]]></title></svg>'), /scripts/);
+for (const broken of ["<svg><g><rect></svg>", "<svg><rect width=4/></svg>", '<svg><a href="&js;"/></svg>', "<svg/><svg/>", "<svg>"]) {
+  assert.throws(() => worker.inertSvg(broken), /well-formed/, broken);
+}
+await assert.rejects(run("svg", "<svg><g><rect></svg>"), /well-formed/);
 
 console.log("45 examples, custom inputs, output round trips, file limits and error recovery passed.");
