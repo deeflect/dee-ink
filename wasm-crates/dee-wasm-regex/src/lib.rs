@@ -461,4 +461,18 @@ mod tests {
         assert!(huge.contains("\"ok\":false"));
         assert!(huge.contains("4096 NFA states"));
     }
+
+    #[test]
+    fn nested_empty_repeats_and_huge_classes_fail_fast() {
+        for pattern in [
+            "(?:(?:(?:(?:){200}){200}){200}){200}".to_string(),
+            format!("[{}]{{200}}", "a".repeat(100_000)),
+        ] {
+            let t0 = Instant::now();
+            let parsed = parse_pattern(&pattern).expect("pattern should parse");
+            assert!(Program::compile(&parsed).is_err(), "{}", &pattern[..20]);
+            assert!(t0.elapsed().as_millis() < 1000);
+        }
+        assert!(Program::compile(&parse_pattern("(?:ab){200}").unwrap()).is_ok());
+    }
 }

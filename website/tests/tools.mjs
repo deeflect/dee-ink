@@ -137,5 +137,16 @@ assert.match(sql.output, /DELETE FROM/);
 assert.ok(sql.notes.some(n => /WHERE/i.test(n)));
 assert.ok(sql.notes.some(n => /SELECT \*/i.test(n)));
 
+// Audit inputs that crashed or hung the suite engines now fail fast with a readable message.
+const timed = async (tool, input, extra, pattern) => {
+  const started = performance.now();
+  await assert.rejects(run(tool, input, extra), pattern);
+  assert.ok(performance.now() - started < 2000, tool);
+};
+assert.doesNotMatch((await run("md", "| a |\n| : |", "html")).output, /<table/);
+await timed("fmt", "a.".repeat(5000) + "b = 1", "json", /nesting depth/);
+await timed("regex", "/(?:(?:(?:(?:){200}){200}){200}){200}/", "aaaa", /repeats too much/);
+await timed("sql", "(SELECT ".repeat(15000) + "1" + ")".repeat(15000), "format", /nest more than 64/);
+await timed("color", "oklch(0.5 0.1 1e308turn)", "ink", /Non-finite hue/);
 
 console.log("45 examples, custom inputs, output round trips, file limits and error recovery passed.");

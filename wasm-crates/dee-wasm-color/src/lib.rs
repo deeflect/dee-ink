@@ -570,6 +570,10 @@ fn parse_angle_deg(tok: &str) -> Result<f64, String> {
     } else {
         parse_finite_f64(&lower, "hue")?
     };
+    // Unit scaling can overflow (1e308turn); rem_euclid(inf) is NaN, which breaks the JSON.
+    if !deg.is_finite() {
+        return Err(format!("Non-finite hue value '{tok}'."));
+    }
     Ok(deg.rem_euclid(360.0))
 }
 
@@ -1172,5 +1176,15 @@ mod tests {
         for sw in &gray_scale {
             assert!(approx(sw.oklch_val.c, 0.0, 1e-6));
         }
+    }
+
+    #[test]
+    fn overflowing_hue_units_are_rejected_without_nan() {
+        for input in ["oklch(0.5 0.1 1e308turn)", "hsl(1e308turn 50% 50%)", "oklch(0.5 0.1 1e308rad)"] {
+            let json = convert_color_to_json(input, "ink");
+            assert!(!json.contains("NaN"), "{input}: {json}");
+            assert!(json.contains("\"ok\":false"), "{input}: {json}");
+        }
+        assert!(convert_color_to_json("oklch(0.5 0.1 0.5turn)", "ink").contains("\"ok\":true"));
     }
 }

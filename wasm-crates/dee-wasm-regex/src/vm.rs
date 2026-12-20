@@ -4,6 +4,8 @@ use crate::ast::{
 use crate::parser::{ParseError, MAX_GROUPS};
 
 pub const MAX_NFA_STATES: usize = 4096;
+/// Compile steps, counting class items. Repeats of empty bodies emit no states, so the state cap alone never trips.
+const MAX_COMPILE_WORK: usize = 1 << 20;
 pub const MAX_MATCHES: usize = 200;
 
 const MAX_SLOTS: usize = (MAX_GROUPS + 1) * 2;
@@ -48,6 +50,7 @@ impl Program {
     pub fn compile(parsed: &ParsedPattern) -> Result<Self, ParseError> {
         let mut compiler = Compiler {
             insts: Vec::with_capacity(64),
+            work: 0,
         };
         compiler.emit(Inst::Save(0))?;
         compiler.compile_ast(&parsed.ast)?;
@@ -115,6 +118,7 @@ impl Program {
 
 struct Compiler {
     insts: Vec<Inst>,
+    work: usize,
 }
 
 impl Compiler {
@@ -131,6 +135,10 @@ impl Compiler {
     }
 
     fn compile_ast(&mut self, ast: &Ast) -> Result<(), ParseError> {
+        self.work += 1 + if let Ast::Class(cls) = ast { cls.items.len() } else { 0 };
+        if self.work > MAX_COMPILE_WORK {
+            return Err(ParseError::new(0, "pattern repeats too much to compile"));
+        }
         match ast {
             Ast::Empty | Ast::FlagChange { .. } => Ok(()),
             Ast::Literal { ch, ci } => {

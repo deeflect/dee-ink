@@ -109,6 +109,8 @@ impl Mode {
     }
 }
 
+const MAX_PAREN_DEPTH: usize = 64;
+
 pub fn run_sql(input: &str, opt: &str) -> String {
     let mode = match Mode::parse(opt) {
         Ok(m) => m,
@@ -123,6 +125,19 @@ pub fn run_sql(input: &str, opt: &str) -> String {
         Ok(t) => t,
         Err(e) => return format_error("sql_error", &e),
     };
+
+    // Formatting and lint rescan each nested scope and indent per level, so work grows with depth × size.
+    let mut depth = 0usize;
+    for tok in &tokens {
+        if tok.is_punct("(") {
+            depth += 1;
+            if depth > MAX_PAREN_DEPTH {
+                return format_error("sql_error", &format!("Parentheses nest more than {MAX_PAREN_DEPTH} levels deep"));
+            }
+        } else if tok.is_punct(")") {
+            depth = depth.saturating_sub(1);
+        }
+    }
 
     let output = match mode {
         Mode::Format => format_sql(&tokens),
@@ -402,5 +417,16 @@ FROM active_users;";
         let f2 = format_sql(&t2);
         assert!(f2.contains("EXTRACT(EPOCH FROM created_at)"));
         assert!(f2.contains("\nUNION ALL\nSELECT 0\nFROM archive;"));
+    }
+
+    #[test]
+    fn deeply_nested_subqueries_are_rejected_quickly() {
+        let deep = "(SELECT ".repeat(15000) + "1" + &")".repeat(15000);
+        let t0 = std::time::Instant::now();
+        let resp = run_sql(&deep, "format");
+        assert!(resp.contains("\"ok\":false") && resp.contains("nest"), "{}", &resp[..resp.len().min(200)]);
+        assert!(t0.elapsed().as_millis() < 1000);
+        let ok = "SELECT ".to_string() + &"(SELECT ".repeat(60) + "1" + &")".repeat(60);
+        assert!(run_sql(&ok, "format").contains("\"ok\":true"));
     }
 }

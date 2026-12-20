@@ -136,6 +136,9 @@ impl<'a> Parser<'a> {
                 }
             } else {
                 let key_path = self.parse_key_path()?;
+                if current_path.len() + key_path.len() > MAX_DEPTH {
+                    return Err(self.err("maximum nesting depth exceeded"));
+                }
                 self.skip_inline_ws();
                 if self.peek() != Some(b'=') {
                     return Err(self.err("expected '=' after key"));
@@ -168,6 +171,10 @@ impl<'a> Parser<'a> {
         }
         if parts.is_empty() {
             return Err(self.err("empty key"));
+        }
+        // Each dotted part is a nested table; later passes recurse once per level.
+        if self.depth + parts.len() > MAX_DEPTH {
+            return Err(self.err("maximum nesting depth exceeded"));
         }
         Ok(parts)
     }

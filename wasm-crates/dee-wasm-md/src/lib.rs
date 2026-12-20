@@ -835,7 +835,9 @@ fn parse_table_header(header_line: &str, delim_line: &str) -> Option<(Vec<String
         }
         let left_colon = t.starts_with(':');
         let right_colon = t.ends_with(':');
-        let inner = &t[usize::from(left_colon)..t.len().saturating_sub(usize::from(right_colon))];
+        // A lone ":" both starts and ends with a colon; slicing it as [1..0] panicked.
+        let inner = t.strip_prefix(':').unwrap_or(t);
+        let inner = inner.strip_suffix(':').unwrap_or(inner);
         if inner.is_empty() || !inner.bytes().all(|b| b == b'-') {
             return None;
         }
@@ -1783,5 +1785,14 @@ Raw <script>evil()</script> and <img src=x onerror=alert(1)>.
         let json = run_markdown("# Hi", "xml");
         assert!(json.contains("\"ok\":false"));
         assert!(json.contains("\"code\":\"invalid_mode\""));
+    }
+
+    #[test]
+    fn lone_colon_delimiter_is_not_a_table() {
+        for delim in ["| : |", "| :: |", "|:|"] {
+            let html = compile_markdown(&format!("| a |\n{delim}")).html;
+            assert!(!html.contains("<table"), "{delim}");
+        }
+        assert!(compile_markdown("| a |\n| :-: |").html.contains("<table"));
     }
 }

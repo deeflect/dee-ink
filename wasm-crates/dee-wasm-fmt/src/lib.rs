@@ -638,4 +638,17 @@ flag = true
         dealloc(in_ptr, input.len());
         dealloc(opt_ptr, opt.len());
     }
+
+    #[test]
+    fn deep_toml_key_paths_are_rejected() {
+        for input in [
+            "a.".repeat(5000) + "b = 1",
+            format!("[{}b]\n{}c = 1", "a.".repeat(200), "k.".repeat(100)),
+            format!("x = {{ {}b = 1 }}", "a.".repeat(5000)),
+        ] {
+            let resp = run_convert(&input, "json");
+            assert!(resp.contains("\"ok\":false") && resp.contains("depth"), "{resp}");
+        }
+        expect_ok_output(&("a.".repeat(100) + "b = 1"), "json");
+    }
 }
