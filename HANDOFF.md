@@ -1,6 +1,6 @@
 # dee.ink launch · 19 December 2026
 
-- Live at https://dee.ink on dpl_77DCCshDnR59gUNzMLZ6Q8uu1spx (commit e5a19d0, five tool crash fixes). Rollback: dpl_GFZEMaGA53MJBMHTds3pbhp8VGEv. Branch feat/ink-browser-launch starts at c705014 and was fast-forwarded to e5a19d0. Main predates the 40-tool release. The other CLI checkout was left alone.
+- Live at https://dee.ink on dpl_cszsEvT7jjAwfyJJF7ZLPWGbwaHf (commit 430500f, input fixes for the converter, Markdown and SVG tools on top of the five crash fixes). Rollback: dpl_77DCCshDnR59gUNzMLZ6Q8uu1spx. Branch feat/ink-browser-launch is fast-forwarded to it. Main predates the 40-tool release. Never merge feat/wasm-tools-suite.
 - 45 browser tools, legacy /tools#id links, the approved light directory, hard-hat portrait and interactive workshop. CLI catalog linked in the footer.
 - Vercel project dee-ink uses website as its root. Run vercel build --prod at repository root after linking and pulling production settings. The static export includes generated cards, Markdown and feeds. Narthex powers /.well-known/search and Markdown conversion.
 - npm test and build discovery checks passed. Live checks covered 249 resources and responses including 46 HTML pages, their Markdown routes and content negotiation, the search endpoint, and byte comparisons for cards, engines and examples. Chromium rendered all 45 results without overflow at 320, 390 and 1200 px. Legacy links and workshop tested.
