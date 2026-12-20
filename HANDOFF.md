@@ -1,6 +1,7 @@
 # dee.ink launch · 19 December 2026
 
-- Live at https://dee.ink on dpl_cszsEvT7jjAwfyJJF7ZLPWGbwaHf (commit 430500f, input fixes for the converter, Markdown and SVG tools on top of the five crash fixes). Rollback: dpl_77DCCshDnR59gUNzMLZ6Q8uu1spx. Branch feat/ink-browser-launch is fast-forwarded to it. Main predates the 40-tool release. Never merge feat/wasm-tools-suite.
+- Live at https://dee.ink on dpl_79YHdNpsMiEME3uYN3FjHKnhkqw7 (branch fix/audit-leftovers2-dec19, commit f1d573c: /tools share card, 52 KB favicon.png, result live region limited to the summary). Rollback: dpl_cszsEvT7jjAwfyJJF7ZLPWGbwaHf (430500f). Earlier rollback: dpl_77DCCshDnR59gUNzMLZ6Q8uu1spx. Main predates the 40-tool release. Never merge feat/wasm-tools-suite.
+- Audit 08 leftovers not reproduced on this code: numeric JWT secrets verify (tools.js always sends the time first; tests cover it), no :is() rule, no InkCharacter (builder rAF is cancelled on cleanup).
 - 45 browser tools, legacy /tools#id links, the approved light directory, hard-hat portrait and interactive workshop. CLI catalog linked in the footer.
 - Vercel project dee-ink uses website as its root. Run vercel build --prod at repository root after linking and pulling production settings. The static export includes generated cards, Markdown and feeds. Narthex powers /.well-known/search and Markdown conversion.
 - npm test and build discovery checks passed. Live checks covered 249 resources and responses including 46 HTML pages, their Markdown routes and content negotiation, the search endpoint, and byte comparisons for cards, engines and examples. Chromium rendered all 45 results without overflow at 320, 390 and 1200 px. Legacy links and workshop tested.
