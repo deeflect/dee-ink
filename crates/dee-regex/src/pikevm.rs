@@ -10,12 +10,15 @@ use crate::ast::{ascii_fold_eq, is_word_char, AssertKind};
 use crate::json::{safe_slice, utf8_char_count};
 use crate::nfa::{Inst, Program};
 
+/// Sentinel value for an unmatched capture-group slot (`usize::MAX` is never a valid `&str` byte offset).
+pub const UNMATCHED_SLOT: usize = usize::MAX;
+
 #[derive(Debug, Clone)]
 pub struct MatchItem {
     pub start: usize,
     pub end: usize,
-    /// Per-capture group `(start, end)` with `(-1, -1)` for unmatched groups.
-    pub groups: Vec<(i32, i32)>,
+    /// Per-capture group `(start, end)` byte offsets with `(-1, -1)` for unmatched groups.
+    pub groups: Vec<(isize, isize)>,
 }
 
 #[derive(Debug, Clone)]
@@ -39,7 +42,7 @@ pub struct StressOutput {
 
 struct ThreadList {
     pcs: Vec<u32>,
-    slots: Vec<i32>,
+    slots: Vec<usize>,
     visited: Vec<u32>,
     gen: u32,
 }
@@ -59,7 +62,13 @@ impl ThreadList {
     fn clear(&mut self) {
         self.pcs.clear();
         self.slots.clear();
-        self.gen += 1;
+        match self.gen.checked_add(1) {
+            Some(next_gen) => self.gen = next_gen,
+            None => {
+                self.visited.fill(0);
+                self.gen = 1;
+            }
+        }
     }
 }
 
@@ -67,7 +76,7 @@ struct EpsilonFrame {
     /// If high bit (`RESTORE_FLAG`) is set, low bits are `slot_idx` and `val` is saved slot value.
     /// Otherwise this is an instruction `pc`.
     tag: u32,
-    val: i32,
+    val: usize,
 }
 
 const RESTORE_FLAG: u32 = 0x8000_0000;
@@ -89,7 +98,7 @@ fn inst_matches(prog: &Program, inst: &Inst, c: char) -> bool {
 }
 
 /// Stream all non-overlapping leftmost-first matches into a callback (zero MatchItem Vec overhead in WASM).
-pub fn find_all_with<F: FnMut(usize, usize, &[i32])>(
+pub fn find_all_with<F: FnMut(usize, usize, &[usize])>(
     prog: &Program,
     text: &str,
     max_matches: usize,
@@ -104,7 +113,7 @@ pub fn find_all_with<F: FnMut(usize, usize, &[i32])>(
     let mut curr = ThreadList::new(prog.insts.len(), slot_count);
     let mut next = ThreadList::new(prog.insts.len(), slot_count);
     let mut stack: Vec<EpsilonFrame> = Vec::with_capacity(64);
-    let mut scratch = vec![-1i32; slot_count];
+    let mut scratch = vec![UNMATCHED_SLOT; slot_count];
     let mut count = 0usize;
     let mut total_steps = 0u64;
     let mut max_threads = 0usize;
@@ -130,8 +139,16 @@ pub fn find_all_with<F: FnMut(usize, usize, &[i32])>(
         if !matched {
             break;
         }
-        let m_start = best[0].max(0) as usize;
-        let m_end = best[1].max(0) as usize;
+        let m_start = if best[0] != UNMATCHED_SLOT {
+            best[0]
+        } else {
+            search_from
+        };
+        let m_end = if best[1] != UNMATCHED_SLOT {
+            best[1]
+        } else {
+            search_from
+        };
         on_match(m_start, m_end, &best);
         count += 1;
         if prog.anchored_start {
@@ -159,7 +176,15 @@ pub fn find_all(prog: &Program, text: &str, max_matches: usize) -> MatchOutput {
             for g in 0..(slots.len() / 2) {
                 let s = slots[g * 2];
                 let e = slots[g * 2 + 1];
-                groups.push(if s >= 0 && e >= s { (s, e) } else { (-1, -1) });
+                let pair = if s != UNMATCHED_SLOT && e != UNMATCHED_SLOT && e >= s {
+                    match (isize::try_from(s), isize::try_from(e)) {
+                        (Ok(si), Ok(ei)) => (si, ei),
+                        _ => (-1, -1),
+                    }
+                } else {
+                    (-1, -1)
+                };
+                groups.push(pair);
             }
             matches.push(MatchItem { start, end, groups });
         });
@@ -231,12 +256,12 @@ fn run_once(
     curr: &mut ThreadList,
     next: &mut ThreadList,
     stack: &mut Vec<EpsilonFrame>,
-    scratch: &mut [i32],
-) -> (bool, Vec<i32>, u64, usize) {
+    scratch: &mut [usize],
+) -> (bool, Vec<usize>, u64, usize) {
     curr.clear();
     next.clear();
     let mut matched = false;
-    let mut best: Vec<i32> = Vec::new();
+    let mut best: Vec<usize> = Vec::new();
     let mut steps = 0u64;
     let mut peak = 0usize;
 
@@ -273,7 +298,7 @@ fn run_once(
             && curr.visited.get(entry_pc as usize).copied() != Some(curr.gen)
         {
             for s in scratch.iter_mut() {
-                *s = -1;
+                *s = UNMATCHED_SLOT;
             }
             add_thread(
                 prog,
@@ -322,9 +347,8 @@ fn run_once(
                 if inst_matches(prog, inst, c) {
                     if slot_count > 0 {
                         let base = ti * slot_count;
-                        for k in 0..slot_count {
-                            scratch[k] = curr.slots[base + k];
-                        }
+                        scratch[..slot_count]
+                            .copy_from_slice(&curr.slots[base..base + slot_count]);
                     }
                     add_thread(
                         prog,
@@ -367,7 +391,7 @@ fn add_thread(
     cur_ch: Option<char>,
     bytes_len: usize,
     slot_count: usize,
-    slots: &mut [i32],
+    slots: &mut [usize],
     stack: &mut Vec<EpsilonFrame>,
     steps: &mut u64,
 ) {
@@ -395,7 +419,7 @@ fn add_thread(
                         if si < slot_count {
                             if let Some(slot) = slots.get_mut(si) {
                                 let old = *slot;
-                                *slot = byte_pos as i32;
+                                *slot = byte_pos;
                                 stack.push(EpsilonFrame {
                                     tag: RESTORE_FLAG | (s as u32),
                                     val: old,
@@ -461,5 +485,77 @@ fn eval_assert(
             let r = cur_ch.map(is_word_char).unwrap_or(false);
             l == r
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ast::Flags;
+    use crate::nfa::compile;
+    use crate::parser::parse_regex;
+
+    #[test]
+    fn generation_wrap_at_u32_max_resets_visited_cleanly() {
+        let parsed = parse_regex(r"(foo|bar)+", Flags::default()).unwrap();
+        let prog = compile(&parsed).unwrap();
+        let slot_count = ((prog.num_groups as usize) + 1) * 2;
+        let mut curr = ThreadList::new(prog.insts.len(), slot_count);
+        let mut next = ThreadList::new(prog.insts.len(), slot_count);
+
+        // Pre-seed visited with stale generation 1 and set gen right below u32::MAX
+        curr.visited.fill(1);
+        curr.gen = u32::MAX - 1;
+        next.visited.fill(1);
+        next.gen = u32::MAX - 1;
+
+        let mut stack = Vec::new();
+        let mut scratch = vec![UNMATCHED_SLOT; slot_count];
+        let (matched, best, _, _) = run_once(
+            &prog,
+            "xxfoobar!",
+            0,
+            slot_count,
+            &mut curr,
+            &mut next,
+            &mut stack,
+            &mut scratch,
+        );
+        assert!(matched);
+        assert_eq!(best[0], 2);
+        assert_eq!(best[1], 8);
+        assert_eq!(best[2], 5);
+        assert_eq!(best[3], 8);
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn capture_slots_preserve_offsets_above_2gib() {
+        let parsed = parse_regex(r"(a)", Flags::default()).unwrap();
+        let prog = compile(&parsed).unwrap();
+        let slot_count = ((prog.num_groups as usize) + 1) * 2;
+        let mut list = ThreadList::new(prog.insts.len(), slot_count);
+        list.clear();
+        let mut slots = vec![UNMATCHED_SLOT; slot_count];
+        let mut stack = Vec::new();
+        let mut steps = 0u64;
+
+        let huge_offset: usize = (i32::MAX as usize) + 123_456;
+        add_thread(
+            &prog,
+            &mut list,
+            0,
+            huge_offset,
+            None,
+            Some('a'),
+            huge_offset + 1,
+            slot_count,
+            &mut slots,
+            &mut stack,
+            &mut steps,
+        );
+        assert_eq!(list.pcs.len(), 1);
+        assert_eq!(list.slots[0], huge_offset);
+        assert_eq!(list.slots[2], huge_offset);
     }
 }
