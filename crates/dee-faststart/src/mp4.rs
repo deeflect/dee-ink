@@ -164,9 +164,7 @@ pub struct FileSource {
 
 #[cfg(not(target_arch = "wasm32"))]
 impl FileSource {
-    pub fn open(path: &std::path::Path) -> Result<Self, FaststartError> {
-        let file = std::fs::File::open(path)
-            .map_err(|_| FaststartError::new("IO_OPEN_FAILED", "Failed to open input file"))?;
+    pub fn from_file(file: std::fs::File) -> Result<Self, FaststartError> {
         let meta = file
             .metadata()
             .map_err(|_| FaststartError::new("IO_STAT_FAILED", "Failed to stat input file"))?;
@@ -174,6 +172,12 @@ impl FileSource {
             file,
             len: meta.len(),
         })
+    }
+
+    pub fn open(path: &std::path::Path) -> Result<Self, FaststartError> {
+        let file = std::fs::File::open(path)
+            .map_err(|_| FaststartError::new("IO_OPEN_FAILED", "Failed to open input file"))?;
+        Self::from_file(file)
     }
 
     pub fn stream_range_to<W: std::io::Write>(
@@ -1152,17 +1156,20 @@ pub fn check_file(path: &std::path::Path, hash_mdat: bool) -> Result<RelocateRep
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub fn relocate_file(
-    in_path: &std::path::Path,
-    out_path: &std::path::Path,
+fn relocate_plan_to_file(
+    src: &mut FileSource,
+    mut plan: RelocationPlan,
+    mut out_file: std::fs::File,
 ) -> Result<RelocateReport, FaststartError> {
-    use std::io::{BufWriter, Write};
+    use std::io::{BufWriter, Seek, SeekFrom, Write};
 
-    let mut src = FileSource::open(in_path)?;
-    let mut plan = build_plan(&mut src)?;
+    out_file
+        .set_len(0)
+        .map_err(|_| FaststartError::new("IO_WRITE_FAILED", "Failed resetting output file"))?;
+    out_file
+        .seek(SeekFrom::Start(0))
+        .map_err(|_| FaststartError::new("IO_SEEK_FAILED", "Failed seeking output file"))?;
 
-    let out_file = std::fs::File::create(out_path)
-        .map_err(|_| FaststartError::new("IO_CREATE_FAILED", "Failed creating output file"))?;
     let mut writer = BufWriter::with_capacity(256 * 1024, out_file);
     let mut scratch = vec![0u8; 256 * 1024];
     let mut before_hasher = Sha256::new();
@@ -1192,32 +1199,31 @@ pub fn relocate_file(
 
     if plan.status == RelocateStatus::Relocated {
         for b in &plan.atoms_before[..plan.insert_idx] {
-            write_box_streaming(&mut src, b, &mut writer, &mut before_hasher, &mut scratch)?;
+            write_box_streaming(src, b, &mut writer, &mut before_hasher, &mut scratch)?;
         }
         writer
             .write_all(&plan.patched_moov)
             .map_err(|_| FaststartError::new("IO_WRITE_FAILED", "Failed writing patched moov"))?;
         for b in &plan.atoms_before[plan.insert_idx..plan.moov_idx] {
-            write_box_streaming(&mut src, b, &mut writer, &mut before_hasher, &mut scratch)?;
+            write_box_streaming(src, b, &mut writer, &mut before_hasher, &mut scratch)?;
         }
         for b in &plan.atoms_before[plan.moov_idx + 1..] {
-            write_box_streaming(&mut src, b, &mut writer, &mut before_hasher, &mut scratch)?;
+            write_box_streaming(src, b, &mut writer, &mut before_hasher, &mut scratch)?;
         }
     } else {
         for b in &plan.atoms_before {
-            write_box_streaming(&mut src, b, &mut writer, &mut before_hasher, &mut scratch)?;
+            write_box_streaming(src, b, &mut writer, &mut before_hasher, &mut scratch)?;
         }
     }
 
-    writer
-        .flush()
+    let out_file = writer
+        .into_inner()
         .map_err(|_| FaststartError::new("IO_FLUSH_FAILED", "Failed flushing output file"))?;
-    drop(writer);
 
     let before_hex = before_hasher.finalize_hex();
 
-    // Independent read-back verification of output box layout and `mdat` SHA-256.
-    let mut verify_src = FileSource::open(out_path)?;
+    // Independent read-back verification directly on the open output file handle (zero TOCTOU).
+    let mut verify_src = FileSource::from_file(out_file)?;
     let out_boxes = scan_top_boxes(&mut verify_src)?;
     let mut after_hasher = Sha256::new();
     for b in &out_boxes {
@@ -1227,7 +1233,6 @@ pub fn relocate_file(
     }
     let after_hex = after_hasher.finalize_hex();
     if before_hex != after_hex {
-        let _ = std::fs::remove_file(out_path);
         return Err(FaststartError::new(
             "MDAT_CHECKSUM_MISMATCH",
             "Post-write readback failed: output mdat SHA-256 differed from input",
@@ -1239,6 +1244,74 @@ pub fn relocate_file(
     plan.report.mdat_sha256_after = after_hex;
     plan.report.mdat_verified = true;
     Ok(plan.report)
+}
+
+/// Streams a relocated MP4 directly into an already-opened read+write `File` handle
+/// (such as an exclusively created `create_new(true)` temp file) and verifies `mdat` SHA-256.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn relocate_to_file(
+    in_path: &std::path::Path,
+    out_file: std::fs::File,
+) -> Result<RelocateReport, FaststartError> {
+    let mut src = FileSource::open(in_path)?;
+    let plan = build_plan(&mut src)?;
+    relocate_plan_to_file(&mut src, plan, out_file)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn relocate_file(
+    in_path: &std::path::Path,
+    out_path: &std::path::Path,
+) -> Result<RelocateReport, FaststartError> {
+    let mut src = FileSource::open(in_path)?;
+    let plan = build_plan(&mut src)?;
+
+    let out_file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(out_path)
+        .map_err(|_| FaststartError::new("IO_CREATE_FAILED", "Failed creating output file"))?;
+
+    let res = relocate_plan_to_file(&mut src, plan, out_file);
+    if res.is_err() {
+        let _ = std::fs::remove_file(out_path);
+    }
+    res
+}
+
+/// Relocates `in_path` into a newly created `out_path` using `create_new(true)` (`O_EXCL`),
+/// failing with `OUTPUT_EXISTS` rather than clobbering an existing file or following a symlink.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn relocate_file_exclusive(
+    in_path: &std::path::Path,
+    out_path: &std::path::Path,
+) -> Result<RelocateReport, FaststartError> {
+    let mut src = FileSource::open(in_path)?;
+    let plan = build_plan(&mut src)?;
+
+    let out_file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .open(out_path)
+        .map_err(|e| {
+            if e.kind() == std::io::ErrorKind::AlreadyExists {
+                FaststartError::new(
+                    "OUTPUT_EXISTS",
+                    "Output file already exists (pass --force to overwrite)",
+                )
+            } else {
+                FaststartError::new("IO_CREATE_FAILED", "Failed creating output file")
+            }
+        })?;
+
+    let res = relocate_plan_to_file(&mut src, plan, out_file);
+    if res.is_err() {
+        let _ = std::fs::remove_file(out_path);
+    }
+    res
 }
 
 #[cfg(not(target_arch = "wasm32"))]

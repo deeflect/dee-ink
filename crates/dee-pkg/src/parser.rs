@@ -504,6 +504,23 @@ impl<'a> JsonCursor<'a> {
         Ok(Some(s))
     }
 
+    fn parse_hex4(&mut self) -> Result<u32, ParseError> {
+        let end = self.i.checked_add(4).ok_or(ERR_JSON)?;
+        let sl = self.b.get(self.i..end).ok_or(ERR_JSON)?;
+        self.i = end;
+        let mut v: u32 = 0;
+        for &hb in sl {
+            let d = match hb {
+                b'0'..=b'9' => (hb - b'0') as u32,
+                b'a'..=b'f' => (hb - b'a' + 10) as u32,
+                b'A'..=b'F' => (hb - b'A' + 10) as u32,
+                _ => return Err(ERR_JSON),
+            };
+            v = (v << 4) | d;
+        }
+        Ok(v)
+    }
+
     fn read_string_into(&mut self, out: &mut String) -> Result<(), ParseError> {
         self.expect_byte(b'"')?;
         out.clear();
@@ -529,19 +546,25 @@ impl<'a> JsonCursor<'a> {
                     b'r' => out.push('\r'),
                     b't' => out.push('\t'),
                     b'u' => {
-                        let sl = self.b.get(self.i..self.i + 4).ok_or(ERR_JSON)?;
-                        self.i += 4;
-                        let mut v: u32 = 0;
-                        for &hb in sl {
-                            let d = match hb {
-                                b'0'..=b'9' => (hb - b'0') as u32,
-                                b'a'..=b'f' => (hb - b'a' + 10) as u32,
-                                b'A'..=b'F' => (hb - b'A' + 10) as u32,
-                                _ => return Err(ERR_JSON),
-                            };
-                            v = (v << 4) | d;
-                        }
-                        out.push(char::from_u32(v).unwrap_or('\u{FFFD}'));
+                        let v = self.parse_hex4()?;
+                        let ch = if (0xD800..=0xDBFF).contains(&v) {
+                            let next_end = self.i.checked_add(2).ok_or(ERR_JSON)?;
+                            if self.b.get(self.i..next_end) != Some(b"\\u") {
+                                return Err(ERR_JSON);
+                            }
+                            self.i = next_end;
+                            let lo = self.parse_hex4()?;
+                            if !(0xDC00..=0xDFFF).contains(&lo) {
+                                return Err(ERR_JSON);
+                            }
+                            let cp = 0x10000 + ((v - 0xD800) << 10) + (lo - 0xDC00);
+                            char::from_u32(cp).ok_or(ERR_JSON)?
+                        } else if (0xDC00..=0xDFFF).contains(&v) {
+                            return Err(ERR_JSON);
+                        } else {
+                            char::from_u32(v).ok_or(ERR_JSON)?
+                        };
+                        out.push(ch);
                     }
                     _ => return Err(ERR_JSON),
                 }
@@ -1795,4 +1818,79 @@ pub fn git_url_has_pinned_sha(url: &str) -> bool {
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn decode_json_str(raw: &str) -> Result<String, ParseError> {
+        let mut cur = JsonCursor::new(raw.as_bytes(), false);
+        let mut out = String::new();
+        cur.read_string_into(&mut out)?;
+        Ok(out)
+    }
+
+    #[test]
+    fn json_unicode_surrogate_pairs_decode_properly() {
+        // Emoji: U+1F600 (😀) and U+1F680 (🚀)
+        assert_eq!(decode_json_str(r#""\uD83D\uDE00""#).unwrap(), "😀");
+        assert_eq!(decode_json_str(r#""hi \ud83d\ude80!""#).unwrap(), "hi 🚀!");
+        // CJK Extension B: U+20000 (𠀀) and U+2000B (𠀋)
+        assert_eq!(decode_json_str(r#""\uD840\uDC00""#).unwrap(), "\u{20000}");
+        assert_eq!(decode_json_str(r#""\uD840\uDC0B""#).unwrap(), "\u{2000B}");
+        // Max Unicode scalar: U+10FFFF
+        assert_eq!(decode_json_str(r#""\uDBFF\uDFFF""#).unwrap(), "\u{10FFFF}");
+        // Mixed BMP + multiple surrogate pairs
+        assert_eq!(
+            decode_json_str(r#""\u0041-\uD83D\uDE00-\uD840\uDC00-\u2603""#).unwrap(),
+            "A-😀-\u{20000}-☃"
+        );
+    }
+
+    #[test]
+    fn json_unpaired_surrogates_fail_cleanly() {
+        let invalid_cases = [
+            r#""\uD83D""#,         // lone high surrogate at end of string
+            r#""\uD83Dabc""#,      // lone high surrogate followed by text
+            r#""\uD83D\n""#,       // lone high surrogate followed by non-\u escape
+            r#""\uD83D\u0041""#,   // high surrogate followed by BMP escape
+            r#""\uD83D\uD83D""#,   // two high surrogates
+            r#""\uD83D\uDE""#,     // high surrogate followed by truncated low surrogate
+            r#""\uDE00""#,         // lone low surrogate
+            r#""\uDC00""#,         // lone low surrogate (lower bound)
+            r#""\uDFFF""#,         // lone low surrogate (upper bound)
+            r#""\uDE00\uD83D""#,   // reversed low+high surrogate order
+        ];
+        for raw in invalid_cases {
+            let err = decode_json_str(raw).expect_err(raw);
+            assert_eq!(err.message, ERR_JSON.message, "unexpected error for {raw}");
+        }
+    }
+
+    #[test]
+    fn npm_lockfile_decodes_surrogate_pairs_and_rejects_unpaired() {
+        let valid_lock = r#"{
+          "name": "app-\uD83D\uDE00",
+          "lockfileVersion": 3,
+          "packages": {
+            "node_modules/demo": {
+              "version": "1.0.0",
+              "integrity": "sha512-AA==",
+              "deprecated": "Use v2 \uD83D\uDE00 \uD840\uDC00"
+            }
+          }
+        }"#;
+        let parsed = parse_lockfile("package-lock.json", valid_lock.as_bytes()).unwrap();
+        assert_eq!(parsed.project_name, "app-😀");
+        assert_eq!(parsed.packages.len(), 1);
+        assert_eq!(parsed.packages[0].deprecated, "Use v2 😀 \u{20000}");
+
+        let invalid_lock = r#"{
+          "name": "bad-\uD83D",
+          "lockfileVersion": 3,
+          "packages": {}
+        }"#;
+        assert!(parse_lockfile("package-lock.json", invalid_lock.as_bytes()).is_err());
+    }
 }

@@ -137,6 +137,126 @@ pub struct WhereClause {
     pub rhs_num: Option<f64>,
 }
 
+fn parse_where_hex4(b: &[u8]) -> Option<u32> {
+    if b.len() < 4 {
+        return None;
+    }
+    let mut v: u32 = 0;
+    for &hb in &b[..4] {
+        let d = match hb {
+            b'0'..=b'9' => (hb - b'0') as u32,
+            b'a'..=b'f' => (hb - b'a' + 10) as u32,
+            b'A'..=b'F' => (hb - b'A' + 10) as u32,
+            _ => return None,
+        };
+        v = (v << 4) | d;
+    }
+    Some(v)
+}
+
+fn unescape_where_quoted(raw: &[u8]) -> Result<Vec<u8>, String> {
+    let Some(&quote) = raw.first() else {
+        return Err(String::from("Unterminated quoted value in --where"));
+    };
+    let mut out = Vec::with_capacity(raw.len().saturating_sub(2));
+    let mut i = 1usize;
+    let n = raw.len();
+    while i < n {
+        let b = raw[i];
+        if b == quote {
+            if i + 1 != n {
+                return Err(String::from(
+                    "Unexpected trailing characters after quoted --where value",
+                ));
+            }
+            return Ok(out);
+        }
+        if b != b'\\' {
+            out.push(b);
+            i += 1;
+            continue;
+        }
+        i += 1;
+        if i >= n {
+            break;
+        }
+        match raw[i] {
+            b'"' => {
+                out.push(b'"');
+                i += 1;
+            }
+            b'\'' => {
+                out.push(b'\'');
+                i += 1;
+            }
+            b'\\' => {
+                out.push(b'\\');
+                i += 1;
+            }
+            b'/' => {
+                out.push(b'/');
+                i += 1;
+            }
+            b'b' => {
+                out.push(0x08);
+                i += 1;
+            }
+            b'f' => {
+                out.push(0x0c);
+                i += 1;
+            }
+            b'n' => {
+                out.push(b'\n');
+                i += 1;
+            }
+            b'r' => {
+                out.push(b'\r');
+                i += 1;
+            }
+            b't' => {
+                out.push(b'\t');
+                i += 1;
+            }
+            b'u' => {
+                let Some(hex_slice) = raw.get(i + 1..i + 5) else {
+                    return Err(String::from("Invalid \\u escape in --where"));
+                };
+                let Some(u1) = parse_where_hex4(hex_slice) else {
+                    return Err(String::from("Invalid \\u escape in --where"));
+                };
+                i += 5;
+                let ch = if (0xD800..=0xDBFF).contains(&u1) {
+                    if raw.get(i..i + 2) != Some(b"\\u") {
+                        return Err(String::from("Unpaired high surrogate in --where"));
+                    }
+                    let Some(lo_slice) = raw.get(i + 2..i + 6) else {
+                        return Err(String::from("Invalid \\u escape in --where"));
+                    };
+                    let Some(u2) = parse_where_hex4(lo_slice) else {
+                        return Err(String::from("Invalid \\u escape in --where"));
+                    };
+                    if !(0xDC00..=0xDFFF).contains(&u2) {
+                        return Err(String::from("Invalid low surrogate in --where"));
+                    }
+                    i += 6;
+                    let cp = 0x10000 + ((u1 - 0xD800) << 10) + (u2 - 0xDC00);
+                    char::from_u32(cp)
+                        .ok_or_else(|| String::from("Invalid \\u escape in --where"))?
+                } else if (0xDC00..=0xDFFF).contains(&u1) {
+                    return Err(String::from("Unpaired low surrogate in --where"));
+                } else {
+                    char::from_u32(u1)
+                        .ok_or_else(|| String::from("Invalid \\u escape in --where"))?
+                };
+                let mut utf8 = [0u8; 4];
+                out.extend_from_slice(ch.encode_utf8(&mut utf8).as_bytes());
+            }
+            _ => return Err(String::from("Invalid escape sequence in --where")),
+        }
+    }
+    Err(String::from("Unterminated quoted value in --where"))
+}
+
 /// Parse a `--where` expression in a single pass over `&[u8]` (compact WASM + zero `&str` slicing).
 #[inline(never)]
 pub fn parse_where(expr: &str) -> Result<WhereClause, String> {
@@ -190,20 +310,33 @@ pub fn parse_where(expr: &str) -> Result<WhereClause, String> {
     };
 
     let field_b = trim_ascii_bytes(&raw[..op_idx]);
-    let mut rhs_b = trim_ascii_bytes(&raw[op_idx + op_len..]);
+    let rhs_b = trim_ascii_bytes(&raw[op_idx + op_len..]);
     if field_b.is_empty() {
         return Err(String::from("Missing field name in --where"));
     }
-    if rhs_b.len() >= 2
-        && ((rhs_b[0] == b'"' && rhs_b[rhs_b.len() - 1] == b'"')
-            || (rhs_b[0] == b'\'' && rhs_b[rhs_b.len() - 1] == b'\''))
-    {
-        rhs_b = &rhs_b[1..rhs_b.len() - 1];
-    }
 
-    let field = bytes_to_string(field_b);
-    let rhs = bytes_to_string(rhs_b);
-    let rhs_num = parse_f64(rhs_b);
+    let field_unescaped: Vec<u8>;
+    let field_slice: &[u8] = if matches!(field_b.first(), Some(&b'"' | &b'\'')) {
+        field_unescaped = unescape_where_quoted(field_b)?;
+        if field_unescaped.is_empty() {
+            return Err(String::from("Missing field name in --where"));
+        }
+        &field_unescaped
+    } else {
+        field_b
+    };
+
+    let rhs_unescaped: Vec<u8>;
+    let rhs_slice: &[u8] = if matches!(rhs_b.first(), Some(&b'"' | &b'\'')) {
+        rhs_unescaped = unescape_where_quoted(rhs_b)?;
+        &rhs_unescaped
+    } else {
+        rhs_b
+    };
+
+    let field = bytes_to_string(field_slice);
+    let rhs = bytes_to_string(rhs_slice);
+    let rhs_num = parse_f64(rhs_slice);
     let path = CompiledPath::parse(&field);
     Ok(WhereClause {
         field,

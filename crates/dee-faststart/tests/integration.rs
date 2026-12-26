@@ -867,3 +867,83 @@ const [wasmPath, inPath, outBinPath, outJsonPath] = process.argv.slice(2);
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn t20_cli_temp_file_and_symlink_safety() {
+    let bin = PathBuf::from(env!("CARGO_BIN_EXE_dee-faststart"));
+    let dir = temp_test_dir("symlink-safety");
+    let orig = build_standard_tail_mp4(4096);
+    let src_p = dir.join("clip.mp4");
+    fs::write(&src_p, &orig).expect("write clip");
+
+    let victim = dir.join("victim.txt");
+    fs::write(&victim, b"SENSITIVE_TARGET").expect("write victim");
+
+    #[cfg(unix)]
+    {
+        // 1. Pre-existing symlink (both live and dangling) at explicit output path without --force must not be clobbered
+        let live_link = dir.join("out-live.mp4");
+        std::os::unix::fs::symlink(&victim, &live_link).expect("symlink live");
+        let res_live = Command::new(&bin)
+            .args(["fix", src_p.to_str().unwrap(), live_link.to_str().unwrap(), "--json"])
+            .output()
+            .expect("run fix live link");
+        assert_eq!(res_live.status.code(), Some(1));
+        assert!(String::from_utf8(res_live.stdout)
+            .unwrap()
+            .contains("OUTPUT_EXISTS"));
+        assert_eq!(fs::read(&victim).unwrap(), b"SENSITIVE_TARGET");
+
+        let dangling_target = dir.join("dangling-target.txt");
+        let dangling_link = dir.join("out-dangling.mp4");
+        std::os::unix::fs::symlink(&dangling_target, &dangling_link).expect("symlink dangling");
+        let res_dang = Command::new(&bin)
+            .args(["fix", src_p.to_str().unwrap(), dangling_link.to_str().unwrap(), "--json"])
+            .output()
+            .expect("run fix dangling link");
+        assert_eq!(res_dang.status.code(), Some(1));
+        assert!(String::from_utf8(res_dang.stdout)
+            .unwrap()
+            .contains("OUTPUT_EXISTS"));
+        assert!(!dangling_target.exists(), "dangling symlink target must not be created");
+
+        // 2. Pre-existing sibling temp symlink must remain untouched during --in-place
+        let sibling_link = dir.join(".clip.mp4.faststart.0.tmp");
+        std::os::unix::fs::symlink(&victim, &sibling_link).expect("symlink sibling");
+    }
+
+    // 3. --in-place succeeds cleanly, preserves victim, and leaves no newly created .tmp files
+    let res_ip = Command::new(&bin)
+        .args(["fix", src_p.to_str().unwrap(), "--in-place", "--json"])
+        .output()
+        .expect("run in-place");
+    assert!(res_ip.status.success());
+    assert_eq!(fs::read(&victim).unwrap(), b"SENSITIVE_TARGET");
+
+    // 4. --in-place on failing input (stco overflow) cleans up any temp file and leaves no stray .tmp files
+    let bad_p = dir.join("overflow.mp4");
+    let ftyp = build_ftyp();
+    let mdat = box4(b"mdat", &[0x33; 512]);
+    let mut moov_body = build_mvhd();
+    moov_body.extend_from_slice(&build_trak_with_stbl(&build_stco(&[40, u32::MAX - 8])));
+    let mut bad_mp4 = Vec::new();
+    bad_mp4.extend_from_slice(&ftyp);
+    bad_mp4.extend_from_slice(&mdat);
+    bad_mp4.extend_from_slice(&box4(b"moov", &moov_body));
+    fs::write(&bad_p, &bad_mp4).expect("write overflow");
+
+    let res_bad = Command::new(&bin)
+        .args(["fix", bad_p.to_str().unwrap(), "--in-place", "--json"])
+        .output()
+        .expect("run overflow in-place");
+    assert_eq!(res_bad.status.code(), Some(1));
+    for entry in fs::read_dir(&dir).expect("read dir") {
+        let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+        assert!(
+            !name.starts_with(".overflow.mp4.faststart."),
+            "stray temp file left after failed --in-place: {name}"
+        );
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+}

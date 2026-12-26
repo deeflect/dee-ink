@@ -1,19 +1,22 @@
 #![forbid(unsafe_code)]
 
+use std::collections::hash_map::RandomState;
 use std::env;
-use std::fs;
+use std::fs::{self, File, OpenOptions};
+use std::hash::{BuildHasher, Hasher};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process;
-use std::time::Instant;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use dee_faststart::json::{
     error_json, faststart_error_json, push_bool, push_json_str, push_scaled_100, push_u64,
     report_to_json,
 };
 use dee_faststart::{
-    check_bytes, check_file, relocate_bytes, relocate_file, verify_files, RelocateReport,
-    RelocateStatus, VerifyReport,
+    check_bytes, check_file, relocate_bytes, relocate_file, relocate_file_exclusive,
+    relocate_to_file, verify_files, RelocateReport, RelocateStatus, VerifyReport,
 };
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -178,14 +181,93 @@ fn same_path(a: &Path, b: &Path) -> bool {
     }
 }
 
-fn make_sibling_tmp(target: &Path) -> PathBuf {
-    let parent = target.parent().unwrap_or_else(|| Path::new("."));
+const MAX_TMP_ATTEMPTS: u32 = 64;
+static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+fn next_tmp_nonce(attempt: u32) -> u64 {
+    let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0);
+    let mut h = RandomState::new().build_hasher();
+    h.write_u32(process::id());
+    h.write_u64(seq);
+    h.write_u64(nanos);
+    h.write_u32(attempt);
+    h.finish()
+}
+
+/// Atomically creates a brand-new temp file via `OpenOptions::create_new(true)` (`O_EXCL`),
+/// retrying on `AlreadyExists` so pre-existing files and symlinks are never clobbered or followed.
+fn create_unique_tmp_with<F: FnMut(u32) -> PathBuf>(mut make_path: F) -> io::Result<(PathBuf, File)> {
+    for attempt in 0..MAX_TMP_ATTEMPTS {
+        let candidate = make_path(attempt);
+        match OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(file) => return Ok((candidate, file)),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "Exhausted retries creating unique temporary file",
+    ))
+}
+
+fn create_unique_tmp_in(dir: &Path, prefix: &str, suffix: &str) -> io::Result<(PathBuf, File)> {
+    let pid = process::id();
+    create_unique_tmp_with(|attempt| {
+        let nonce = next_tmp_nonce(attempt);
+        dir.join(format!("{prefix}.{pid}.{nonce:016x}.{attempt}{suffix}"))
+    })
+}
+
+fn create_sibling_tmp(target: &Path) -> io::Result<(PathBuf, File)> {
+    let parent = match target.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
     let stem = target
         .file_name()
         .and_then(|s| s.to_str())
         .unwrap_or("output");
-    let pid = process::id();
-    parent.join(format!(".{stem}.faststart.{pid}.tmp"))
+    create_unique_tmp_in(parent, &format!(".{stem}.faststart"), ".tmp")
+}
+
+struct TempFileGuard {
+    path: Option<PathBuf>,
+}
+
+impl TempFileGuard {
+    fn new(path: PathBuf) -> Self {
+        Self { path: Some(path) }
+    }
+
+    fn path(&self) -> &Path {
+        self.path.as_deref().unwrap_or_else(|| Path::new(""))
+    }
+
+    fn disarm(&mut self) {
+        self.path = None;
+    }
+
+    fn remove_now(&mut self) {
+        if let Some(p) = self.path.take() {
+            let _ = fs::remove_file(p);
+        }
+    }
+}
+
+impl Drop for TempFileGuard {
+    fn drop(&mut self) {
+        self.remove_now();
+    }
 }
 
 fn cmd_check(
@@ -322,11 +404,20 @@ fn cmd_fix(
             return;
         }
 
-        let tmp_path = make_sibling_tmp(in_path);
-        let rep = match relocate_file(in_path, &tmp_path) {
+        let (tmp_path, tmp_file) = match create_sibling_tmp(in_path) {
+            Ok(pair) => pair,
+            Err(e) => fail(
+                as_json,
+                "IO_CREATE_FAILED",
+                &format!("Failed creating temporary file: {e}"),
+            ),
+        };
+        let mut tmp_guard = TempFileGuard::new(tmp_path);
+
+        let rep = match relocate_to_file(in_path, tmp_file) {
             Ok(r) => r,
             Err(err) => {
-                let _ = fs::remove_file(&tmp_path);
+                tmp_guard.remove_now();
                 if as_json {
                     println!("{}", faststart_error_json(&err));
                 } else {
@@ -337,16 +428,17 @@ fn cmd_fix(
         };
 
         if let Ok(meta) = fs::metadata(in_path) {
-            let _ = fs::set_permissions(&tmp_path, meta.permissions());
+            let _ = fs::set_permissions(tmp_guard.path(), meta.permissions());
         }
-        if let Err(e) = fs::rename(&tmp_path, in_path) {
-            let _ = fs::remove_file(&tmp_path);
+        if let Err(e) = fs::rename(tmp_guard.path(), in_path) {
+            tmp_guard.remove_now();
             fail(
                 as_json,
                 "IO_RENAME_FAILED",
                 &format!("Atomic rename failed: {e}"),
             );
         }
+        tmp_guard.disarm();
 
         if verbose {
             eprintln!(
@@ -378,7 +470,7 @@ fn cmd_fix(
             "Output resolves to input path; pass --in-place for atomic replacement",
         );
     }
-    if out_path.exists() && !force {
+    if !force && out_path.symlink_metadata().is_ok() {
         fail(
             as_json,
             "OUTPUT_EXISTS",
@@ -389,7 +481,11 @@ fn cmd_fix(
         );
     }
 
-    let rep = match relocate_file(in_path, out_path) {
+    let rep = match if force {
+        relocate_file(in_path, out_path)
+    } else {
+        relocate_file_exclusive(in_path, out_path)
+    } {
         Ok(r) => r,
         Err(err) => {
             if as_json {
@@ -525,20 +621,42 @@ fn cmd_bench(args: &[String], as_json: bool, quiet: bool, iters: usize) {
         ((total_bytes as u128 * 1_000_000 * 100) / (1024 * 1024 * mem_med_us as u128)) as u64;
     let mem_ms_x100 = (mem_med_us * 100) / 1000;
 
-    // Streaming file-to-file relocation into temp directory (strictly read-only on inputs)
-    let tmp_out = env::temp_dir().join(format!("dee-faststart-bench-{}.mp4", process::id()));
+    // Streaming file-to-file relocation into an exclusively created temp file (strictly read-only on inputs)
+    let (tmp_out, tmp_file) = match create_unique_tmp_in(&env::temp_dir(), "dee-faststart-bench", ".mp4") {
+        Ok(pair) => pair,
+        Err(e) => fail(
+            as_json,
+            "IO_CREATE_FAILED",
+            &format!("Failed creating benchmark temporary file: {e}"),
+        ),
+    };
+    let mut tmp_guard = TempFileGuard::new(tmp_out);
     let mut stream_samples = Vec::with_capacity(iters);
     for _ in 0..iters {
         let t0 = Instant::now();
         for (_, path, _) in &loaded {
-            if let Err(err) = relocate_file(path, &tmp_out) {
-                let _ = fs::remove_file(&tmp_out);
+            let out_handle = match tmp_file.try_clone() {
+                Ok(f) => f,
+                Err(e) => {
+                    drop(tmp_file);
+                    tmp_guard.remove_now();
+                    fail(
+                        as_json,
+                        "IO_CREATE_FAILED",
+                        &format!("Failed cloning benchmark temp handle: {e}"),
+                    );
+                }
+            };
+            if let Err(err) = relocate_to_file(path, out_handle) {
+                drop(tmp_file);
+                tmp_guard.remove_now();
                 fail(as_json, err.code, &err.message);
             }
         }
         stream_samples.push(t0.elapsed().as_micros() as u64);
     }
-    let _ = fs::remove_file(&tmp_out);
+    drop(tmp_file);
+    tmp_guard.remove_now();
 
     let stream_med_us = median_us(&mut stream_samples).max(1);
     let stream_mb_s_x100 =
@@ -679,5 +797,88 @@ fn main() {
             "UNKNOWN_COMMAND",
             &format!("Unknown command: {other} (expected: check, fix, verify, bench)"),
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn create_unique_tmp_skips_preexisting_files_and_symlinks() {
+        let dir = env::temp_dir().join(format!(
+            "dee-faststart-tmp-safety-{}-{}",
+            process::id(),
+            next_tmp_nonce(0)
+        ));
+        fs::create_dir_all(&dir).expect("mkdir");
+
+        let victim = dir.join("victim.txt");
+        fs::write(&victim, b"DO_NOT_CLOBBER").expect("write victim");
+
+        let pre_file = dir.join("cand-0.tmp");
+        fs::write(&pre_file, b"EXISTING_TMP").expect("write pre_file");
+
+        let link_to_victim = dir.join("cand-1.tmp");
+        let dangling_link = dir.join("cand-2.tmp");
+        let dangling_target = dir.join("should-not-be-created.txt");
+        let free_slot = dir.join("cand-3.tmp");
+
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&victim, &link_to_victim).expect("symlink victim");
+            std::os::unix::fs::symlink(&dangling_target, &dangling_link).expect("symlink dangling");
+        }
+        #[cfg(not(unix))]
+        {
+            fs::write(&link_to_victim, b"OCCUPIED_1").expect("write occupied 1");
+            fs::write(&dangling_link, b"OCCUPIED_2").expect("write occupied 2");
+        }
+
+        let candidates = [
+            pre_file.clone(),
+            link_to_victim.clone(),
+            dangling_link.clone(),
+            free_slot.clone(),
+        ];
+
+        let (chosen, mut f) = create_unique_tmp_with(|attempt| candidates[attempt as usize].clone())
+            .expect("must retry past collisions and symlinks");
+        assert_eq!(chosen, free_slot);
+        f.write_all(b"NEW_DATA").expect("write new tmp");
+        drop(f);
+
+        assert_eq!(fs::read(&pre_file).unwrap(), b"EXISTING_TMP");
+        assert_eq!(fs::read(&victim).unwrap(), b"DO_NOT_CLOBBER");
+        assert!(!dangling_target.exists(), "dangling symlink target must never be created");
+        assert_eq!(fs::read(&free_slot).unwrap(), b"NEW_DATA");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn create_sibling_tmp_is_unique_and_avoids_predictable_pid_path() {
+        let dir = env::temp_dir().join(format!(
+            "dee-faststart-sibling-{}-{}",
+            process::id(),
+            next_tmp_nonce(1)
+        ));
+        fs::create_dir_all(&dir).expect("mkdir");
+        let target = dir.join("clip.mp4");
+        let predictable = dir.join(format!(".clip.mp4.faststart.{}.tmp", process::id()));
+        fs::write(&predictable, b"SENTINEL").expect("write predictable");
+
+        let (p1, f1) = create_sibling_tmp(&target).expect("first sibling tmp");
+        let (p2, f2) = create_sibling_tmp(&target).expect("second sibling tmp");
+        drop(f1);
+        drop(f2);
+
+        assert_ne!(p1, predictable);
+        assert_ne!(p2, predictable);
+        assert_ne!(p1, p2);
+        assert_eq!(fs::read(&predictable).unwrap(), b"SENTINEL");
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }
