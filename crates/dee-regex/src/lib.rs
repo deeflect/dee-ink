@@ -171,7 +171,7 @@ pub fn match_json(pattern: &str, flags_str: &str, text: &str) -> String {
     j.kv_u32(true, "nfa_states", nfa_states as u32);
     j.kv_u64(true, "nfa_steps", nfa_steps);
     j.kv_u32(true, "max_active_threads", max_threads as u32);
-    j.kv_u32(true, "input_chars", input_chars as u32);
+    j.kv_u64(true, "input_chars", input_chars as u64);
     j.ckey("matches");
     j.ch('[');
     j.raw(&body);

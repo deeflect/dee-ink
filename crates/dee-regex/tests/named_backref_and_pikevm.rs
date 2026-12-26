@@ -73,6 +73,22 @@ fn named_backref_rejects_unknown_and_forward_group_names() {
 }
 
 #[test]
+fn named_group_rejects_duplicate_names() {
+    let err1 = parse_regex(r"(?P<dup>a)(?P<dup>b)", Flags::default()).unwrap_err();
+    assert_eq!(err1.message, "duplicate group name");
+    assert_eq!(err1.pos, 14);
+
+    let err2 = parse_regex(r"(?<dup>a)(?<dup>b)\k<dup>", Flags::default()).unwrap_err();
+    assert_eq!(err2.message, "duplicate group name");
+    assert_eq!(err2.pos, 12);
+
+    let json = check_json(r"(?<dup>a)(?<dup>b)\k<dup>", "");
+    assert!(json.contains("\"ok\":false"));
+    assert!(json.contains("\"code\":\"PARSE_ERROR\""));
+    assert!(json.contains("duplicate group name"));
+}
+
+#[test]
 fn pikevm_usize_slots_and_unmatched_sentinels_roundtrip() {
     let parsed = parse_regex(r"(?<word>[a-z]+)(?:-(\d+))?", Flags::default()).unwrap();
     let prog = compile(&parsed).unwrap();

@@ -90,9 +90,10 @@ fn ensure_private_db_file(path: &Path, create_if_missing: bool) -> Result<(), Ap
             let mut sidecar = path.as_os_str().to_os_string();
             sidecar.push(suffix);
             let sidecar_path = PathBuf::from(sidecar);
-            if sidecar_path.exists() {
-                std::fs::set_permissions(&sidecar_path, std::fs::Permissions::from_mode(0o600))
-                    .map_err(|_| AppError::Database)?;
+            match std::fs::set_permissions(&sidecar_path, std::fs::Permissions::from_mode(0o600)) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(_) => return Err(AppError::Database),
             }
         }
         Ok(())
@@ -563,5 +564,62 @@ mod tests {
             let mode = std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
             assert_eq!(mode, 0o600, "{} still had mode {:o}", p.display(), mode);
         }
+    }
+
+    #[test]
+    fn connect_preserves_existing_shared_parent_dir_permissions() {
+        let tmp = TempDir::new().unwrap();
+        let shared_dir = tmp.path().join("shared-parent");
+        std::fs::create_dir(&shared_dir).unwrap();
+        std::fs::set_permissions(&shared_dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let db = shared_dir.join("crosspost.db");
+        let _conn = connect(&db).unwrap();
+
+        let dir_mode = std::fs::metadata(&shared_dir).unwrap().permissions().mode() & 0o777;
+        assert_eq!(
+            dir_mode, 0o755,
+            "existing parent dir should remain 0o755, got {:04o}",
+            dir_mode
+        );
+
+        let db_mode = std::fs::metadata(&db).unwrap().permissions().mode() & 0o777;
+        assert_eq!(db_mode, 0o600);
+    }
+
+    #[test]
+    fn connect_in_memory_succeeds_without_creating_disk_file() {
+        let mem_path = Path::new(":memory:");
+        assert!(!mem_path.exists(), "unexpected :memory: file before test");
+
+        let conn = connect(mem_path).unwrap();
+        upsert_token(&conn, Platform::X, "in-memory-token").unwrap();
+        assert_eq!(
+            get_token(&conn, Platform::X).unwrap().as_deref(),
+            Some("in-memory-token")
+        );
+        assert!(
+            !mem_path.exists(),
+            "connect(:memory:) must not create a :memory: file on disk"
+        );
+    }
+
+    #[test]
+    fn connect_succeeds_when_sidecars_are_missing() {
+        let tmp = TempDir::new().unwrap();
+        let db = tmp.path().join("crosspost.db");
+
+        let conn = connect(&db).unwrap();
+        drop(conn);
+
+        for suffix in ["-wal", "-shm", "-journal"] {
+            let mut s = db.as_os_str().to_os_string();
+            s.push(suffix);
+            assert!(!PathBuf::from(s).exists());
+        }
+
+        let _conn = connect(&db).unwrap();
+        let db_mode = std::fs::metadata(&db).unwrap().permissions().mode() & 0o777;
+        assert_eq!(db_mode, 0o600);
     }
 }

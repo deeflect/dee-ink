@@ -117,3 +117,85 @@ fn cli_reopen_tightens_world_readable_db_and_wal_shm_files() {
         );
     }
 }
+
+#[test]
+fn cli_preserves_existing_0755_parent_dir_permissions() {
+    let home = TempDir::new().expect("temp dir");
+    let candidate_dirs = [
+        home.path()
+            .join("Library")
+            .join("Application Support")
+            .join("dee-crosspost"),
+        home.path()
+            .join(".local")
+            .join("share")
+            .join("dee-crosspost"),
+    ];
+    for dir in &candidate_dirs {
+        fs::create_dir_all(dir).unwrap();
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    let mut status = cmd();
+    with_temp_home(&mut status, &home);
+    status
+        .args(["auth", "status", "--json"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\"ok\":true"));
+
+    let db_path = locate_db_path(home.path());
+    let db_dir = db_path.parent().expect("parent dir");
+
+    let dir_mode = fs::metadata(db_dir).unwrap().permissions().mode() & 0o777;
+    assert_eq!(
+        dir_mode,
+        0o755,
+        "expected existing shared parent dir {} to remain 0o755, got {:04o}",
+        db_dir.display(),
+        dir_mode
+    );
+
+    let db_mode = fs::metadata(&db_path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(
+        db_mode,
+        0o600,
+        "expected {} to be 0o600, got {:04o}",
+        db_path.display(),
+        db_mode
+    );
+}
+
+#[test]
+fn cli_succeeds_when_sidecars_are_missing() {
+    let home = TempDir::new().expect("temp dir");
+
+    let mut init = cmd();
+    with_temp_home(&mut init, &home);
+    init.args(["auth", "status", "--json"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\"ok\":true"));
+
+    let db_path = locate_db_path(home.path());
+    for suffix in ["-wal", "-shm", "-journal"] {
+        let mut s = db_path.as_os_str().to_os_string();
+        s.push(suffix);
+        assert!(
+            !PathBuf::from(&s).exists(),
+            "expected no sidecar file {:?}",
+            s
+        );
+    }
+
+    let mut reopen = cmd();
+    with_temp_home(&mut reopen, &home);
+    reopen
+        .args(["auth", "status", "--json"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\"ok\":true"));
+
+    let db_mode = fs::metadata(&db_path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(db_mode, 0o600);
+}

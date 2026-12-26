@@ -389,7 +389,11 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_named_group(&mut self) -> Result<GroupKind, ParseError> {
+        let name_pos = self.pos;
         let name = self.read_group_name(b'>')?;
+        if self.group_names.iter().any(|(_, existing)| existing == &name) {
+            return Err(ParseError::new("duplicate group name", name_pos));
+        }
         self.num_groups = self.num_groups.saturating_add(1);
         let idx = self.num_groups;
         self.group_names.push((idx, name.clone()));
