@@ -7,8 +7,9 @@ use alloc::vec::Vec;
 
 use crate::parser::{git_url_has_pinned_sha, sorted_pkg_indices, Package, ParsedLockfile, SourceKind};
 use crate::util::{
-    bytes_find, contains_ascii_ci, join_strings, parse_semver_major_minor, push_u64_to_string,
-    sorted_indices, starts_with_any_ci, starts_with_ascii_ci, sub_str, trim_ascii, JsonWriter,
+    bytes_find, contains_ascii_ci, eq_ascii_ci, join_strings, parse_semver_major_minor,
+    push_u64_to_string, sorted_indices, starts_with_any_ci, starts_with_ascii_ci, sub_str,
+    trim_ascii, JsonWriter,
 };
 
 pub const RULE_CODES: [&str; 8] = [
@@ -121,86 +122,268 @@ impl AuditReport {
     }
 }
 
-fn strip_parens(s: &str) -> &str {
-    let mut t = trim_ascii(s);
-    while t.len() >= 2 && t.as_bytes().first() == Some(&b'(') && t.as_bytes().last() == Some(&b')') {
-        t = trim_ascii(sub_str(t, 1, t.len() - 1));
-    }
-    t
+const MAX_SPDX_DEPTH: usize = 64;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SpdxToken<'a> {
+    LParen,
+    RParen,
+    Or,
+    And,
+    With,
+    Atom(&'a str),
 }
 
-#[cfg_attr(target_arch = "wasm32", inline(never))]
-fn next_ci_split<'a>(rest: &mut &'a str, op: &str) -> Option<&'a str> {
-    if rest.is_empty() {
-        return None;
-    }
-    let tb = rest.as_bytes();
-    let ob = op.as_bytes();
-    let mut i = 0;
-    while i + ob.len() <= tb.len() {
-        if starts_with_ascii_ci(sub_str(rest, i, tb.len()), op) {
-            let part = trim_ascii(sub_str(rest, 0, i));
-            *rest = sub_str(rest, i + ob.len(), tb.len());
-            return Some(part);
+fn flush_spdx_atom<'a>(
+    raw: &'a str,
+    pending: &mut Option<(usize, usize)>,
+    out: &mut Vec<SpdxToken<'a>>,
+) {
+    if let Some((start, end)) = pending.take() {
+        let atom = trim_ascii(sub_str(raw, start, end));
+        if !atom.is_empty() {
+            out.push(SpdxToken::Atom(atom));
         }
-        i += 1;
     }
-    let part = trim_ascii(rest);
-    *rest = "";
-    Some(part)
+}
+
+fn tokenize_spdx(raw: &str) -> Vec<SpdxToken<'_>> {
+    let s = trim_ascii(raw);
+    let bytes = s.as_bytes();
+    let allow_bare_slash = bytes_find(bytes, b"://").is_none()
+        && !starts_with_ascii_ci(s, "see license");
+    let mut out: Vec<SpdxToken<'_>> = Vec::new();
+    let mut pending: Option<(usize, usize)> = None;
+    let mut i = 0usize;
+
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b.is_ascii_whitespace() {
+            i += 1;
+            continue;
+        }
+        if b == b'(' {
+            flush_spdx_atom(s, &mut pending, &mut out);
+            out.push(SpdxToken::LParen);
+            i += 1;
+            continue;
+        }
+        if b == b')' {
+            flush_spdx_atom(s, &mut pending, &mut out);
+            out.push(SpdxToken::RParen);
+            i += 1;
+            continue;
+        }
+        let spaced_slash = b == b'/'
+            && i > 0
+            && bytes[i - 1].is_ascii_whitespace()
+            && bytes.get(i + 1).is_some_and(|c| c.is_ascii_whitespace());
+        if b == b'/' && (allow_bare_slash || spaced_slash) {
+            flush_spdx_atom(s, &mut pending, &mut out);
+            out.push(SpdxToken::Or);
+            i += 1;
+            continue;
+        }
+
+        let word_start = i;
+        while let Some(&c) = bytes.get(i) {
+            if c.is_ascii_whitespace() || c == b'(' || c == b')' || (c == b'/' && allow_bare_slash) {
+                break;
+            }
+            i += 1;
+        }
+        let word = sub_str(s, word_start, i);
+        if eq_ascii_ci(word, "OR") {
+            flush_spdx_atom(s, &mut pending, &mut out);
+            out.push(SpdxToken::Or);
+        } else if eq_ascii_ci(word, "AND") {
+            flush_spdx_atom(s, &mut pending, &mut out);
+            out.push(SpdxToken::And);
+        } else if eq_ascii_ci(word, "WITH") {
+            flush_spdx_atom(s, &mut pending, &mut out);
+            out.push(SpdxToken::With);
+        } else {
+            match &mut pending {
+                Some((_, end)) => *end = i,
+                None => pending = Some((word_start, i)),
+            }
+        }
+    }
+    flush_spdx_atom(s, &mut pending, &mut out);
+    out
+}
+
+fn license_and_rank(lic: (LicenseClass, bool)) -> u8 {
+    match lic {
+        (LicenseClass::Unknown, _) => 0,
+        (LicenseClass::Permissive, _) => 1,
+        (LicenseClass::CustomOrProprietary, _) => 2,
+        (LicenseClass::WeakCopyleft, false) => 3,
+        (LicenseClass::WeakCopyleft, true) => 4,
+        (LicenseClass::StrongCopyleft, _) => 5,
+    }
+}
+
+fn license_or_rank(lic: (LicenseClass, bool)) -> u8 {
+    match lic {
+        (LicenseClass::Permissive, _) => 0,
+        (LicenseClass::CustomOrProprietary, _) => 1,
+        (LicenseClass::WeakCopyleft, false) => 2,
+        (LicenseClass::WeakCopyleft, true) => 3,
+        (LicenseClass::StrongCopyleft, _) => 4,
+        (LicenseClass::Unknown, _) => 5,
+    }
+}
+
+fn min_license_risk(a: (LicenseClass, bool), b: (LicenseClass, bool)) -> (LicenseClass, bool) {
+    if license_or_rank(b) < license_or_rank(a) {
+        b
+    } else {
+        a
+    }
+}
+
+fn max_license_risk(a: (LicenseClass, bool), b: (LicenseClass, bool)) -> (LicenseClass, bool) {
+    if license_and_rank(b) > license_and_rank(a) {
+        b
+    } else {
+        a
+    }
+}
+
+fn is_linking_exception(exc: &str) -> bool {
+    starts_with_any_ci(
+        trim_ascii(exc),
+        &[
+            "classpath-exception",
+            "gcc-exception",
+            "autoconf-exception",
+            "bison-exception",
+            "linux-syscall-note",
+            "font-exception",
+            "wxwindows-exception",
+            "universal-foss-exception",
+            "ocaml-lgpl-linking-exception",
+            "freertos-exception",
+            "ecos-exception",
+            "mif-exception",
+            "llvm-exception",
+            "swift-exception",
+        ],
+    )
+}
+
+fn can_relax_with_linking_exception(atom: &str) -> bool {
+    !contains_ascii_ci(atom, "agpl")
+        && !contains_ascii_ci(atom, "sspl")
+        && !starts_with_any_ci(atom, &["osl-", "busl-"])
+        && !contains_ascii_ci(atom, "eupl")
+}
+
+struct SpdxParser<'a, 't> {
+    tokens: &'t [SpdxToken<'a>],
+    pos: usize,
+}
+
+impl<'a, 't> SpdxParser<'a, 't> {
+    fn peek(&self) -> Option<SpdxToken<'a>> {
+        self.tokens.get(self.pos).copied()
+    }
+
+    fn parse_or(&mut self, depth: usize) -> Result<(LicenseClass, bool), ()> {
+        if depth > MAX_SPDX_DEPTH {
+            return Err(());
+        }
+        let mut best = self.parse_and(depth)?;
+        while self.peek() == Some(SpdxToken::Or) {
+            self.pos += 1;
+            let rhs = self.parse_and(depth)?;
+            best = min_license_risk(best, rhs);
+        }
+        Ok(best)
+    }
+
+    fn parse_and(&mut self, depth: usize) -> Result<(LicenseClass, bool), ()> {
+        let mut worst = self.parse_with(depth)?;
+        while self.peek() == Some(SpdxToken::And) {
+            self.pos += 1;
+            let rhs = self.parse_with(depth)?;
+            worst = max_license_risk(worst, rhs);
+        }
+        Ok(worst)
+    }
+
+    fn parse_with(&mut self, depth: usize) -> Result<(LicenseClass, bool), ()> {
+        let (base, relaxable) = self.parse_primary(depth)?;
+        if self.peek() == Some(SpdxToken::With) {
+            self.pos += 1;
+            let Some(SpdxToken::Atom(exc)) = self.peek() else {
+                return Err(());
+            };
+            self.pos += 1;
+            if relaxable && is_linking_exception(exc) {
+                let relaxed = match base {
+                    (LicenseClass::StrongCopyleft, _) => (LicenseClass::WeakCopyleft, false),
+                    (LicenseClass::WeakCopyleft, _) => (LicenseClass::WeakCopyleft, false),
+                    other => other,
+                };
+                Ok(relaxed)
+            } else {
+                Ok(base)
+            }
+        } else {
+            Ok(base)
+        }
+    }
+
+    fn parse_primary(&mut self, depth: usize) -> Result<((LicenseClass, bool), bool), ()> {
+        match self.peek() {
+            Some(SpdxToken::LParen) => {
+                if depth >= MAX_SPDX_DEPTH {
+                    return Err(());
+                }
+                self.pos += 1;
+                let inner = self.parse_or(depth + 1)?;
+                if self.peek() != Some(SpdxToken::RParen) {
+                    return Err(());
+                }
+                self.pos += 1;
+                Ok((inner, false))
+            }
+            Some(SpdxToken::Atom(atom)) => {
+                self.pos += 1;
+                Ok((classify_license_atom(atom), can_relax_with_linking_exception(atom)))
+            }
+            _ => Err(()),
+        }
+    }
 }
 
 pub fn classify_license(raw: &str) -> (LicenseClass, bool) {
-    let s = strip_parens(raw);
+    let s = trim_ascii(raw);
     if s.is_empty() {
         return (LicenseClass::Unknown, false);
     }
-    let or_op = if !contains_ascii_ci(s, " or ") && bytes_find(s.as_bytes(), b" / ").is_some() {
-        " / "
-    } else {
-        " OR "
+    let tokens = tokenize_spdx(s);
+    if tokens.is_empty() {
+        return (LicenseClass::Unknown, false);
+    }
+    let mut parser = SpdxParser {
+        tokens: &tokens,
+        pos: 0,
     };
-
-    let mut best_class = LicenseClass::StrongCopyleft;
-    let mut best_rank = 99u8;
-    let mut best_lgpl = false;
-    let mut rem_or = s;
-
-    while let Some(branch) = next_ci_split(&mut rem_or, or_op) {
-        let mut worst = LicenseClass::Unknown;
-        let mut worst_rank = 0u8;
-        let mut any_lgpl = false;
-        let mut rem_and = strip_parens(branch);
-
-        while let Some(atom) = next_ci_split(&mut rem_and, " AND ") {
-            let (cls, is_lgpl) = classify_license_atom(strip_parens(atom));
-            any_lgpl |= is_lgpl;
-            let r = match cls {
-                LicenseClass::Unknown => 0,
-                LicenseClass::Permissive => 1,
-                LicenseClass::CustomOrProprietary => 2,
-                LicenseClass::WeakCopyleft => 3,
-                LicenseClass::StrongCopyleft => 4,
-            };
-            if r > worst_rank {
-                worst_rank = r;
-                worst = cls;
-            }
-        }
-        let rank = match worst {
-            LicenseClass::Permissive => 0,
-            LicenseClass::CustomOrProprietary => 1,
-            LicenseClass::WeakCopyleft => 2,
-            LicenseClass::StrongCopyleft => 3,
-            LicenseClass::Unknown => 4,
-        };
-        if rank < best_rank {
-            best_rank = rank;
-            best_class = worst;
-            best_lgpl = any_lgpl;
+    if let Ok(res) = parser.parse_or(0) {
+        if parser.pos == tokens.len() {
+            return res;
         }
     }
-    (best_class, best_lgpl)
+    let mut fallback = (LicenseClass::Unknown, false);
+    for tok in &tokens {
+        if let SpdxToken::Atom(atom) = *tok {
+            fallback = max_license_risk(fallback, classify_license_atom(atom));
+        }
+    }
+    fallback
 }
 
 fn classify_license_atom(atom: &str) -> (LicenseClass, bool) {
@@ -232,7 +415,7 @@ fn classify_license_atom(atom: &str) -> (LicenseClass, bool) {
     (LicenseClass::CustomOrProprietary, false)
 }
 
-fn check_pkg04<'a>(pkg: &'a Package) -> Option<(Severity, &'static str, &'a str)> {
+fn check_pkg04(pkg: &Package) -> Option<(Severity, &'static str, &str)> {
     let url = pkg.resolved.as_str();
     if starts_with_ascii_ci(url, "http://") {
         return Some((Severity::Critical, "non-HTTPS URL: ", url));
@@ -686,7 +869,7 @@ fn push_num_str(dst: &mut String, n: usize, sfx: &str) {
 }
 
 fn push_uniq(v: &mut Vec<usize>, x: usize) {
-    if !v.iter().any(|&a| a == x) {
+    if !v.contains(&x) {
         v.push(x);
     }
 }

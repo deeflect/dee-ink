@@ -10,9 +10,11 @@ use std::path::{Path, PathBuf};
 use std::process;
 use std::time::Instant;
 
-use dee_pkg::rules::{AuditReport, Severity};
+use dee_pkg::parser::parse_lockfile;
+use dee_pkg::rules::{format_audit_json, format_error_json, AuditReport, Severity};
+use dee_pkg::sbom::format_cyclonedx_json;
 use dee_pkg::util::JsonWriter;
-use dee_pkg::{analyze_bytes, analyze_json, export_sbom_json, VERSION};
+use dee_pkg::{analyze_bytes, VERSION};
 
 const SKIP_DIRS: &[&str] = &[
     "node_modules",
@@ -62,15 +64,61 @@ fn usage() {
     );
 }
 
+const MAX_INPUT_BYTES: u64 = 64 * 1024 * 1024; // 64 MiB safety cap
+
+fn read_bounded<R: Read>(reader: R, max_bytes: u64) -> io::Result<Vec<u8>> {
+    let mut buf = Vec::new();
+    reader.take(max_bytes + 1).read_to_end(&mut buf)?;
+    if buf.len() as u64 > max_bytes {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("input exceeds maximum size of {max_bytes} bytes"),
+        ));
+    }
+    Ok(buf)
+}
+
 fn read_input(path: &str) -> io::Result<(Vec<u8>, String)> {
     if path == "-" {
-        let mut buf = Vec::new();
-        io::stdin().read_to_end(&mut buf)?;
+        let buf = read_bounded(io::stdin().lock(), MAX_INPUT_BYTES)?;
         Ok((buf, String::new()))
     } else {
-        let bytes = fs::read(path)?;
-        Ok((bytes, String::from(path)))
+        let file = fs::File::open(path)?;
+        if let Ok(meta) = file.metadata() {
+            if meta.len() > MAX_INPUT_BYTES {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("input exceeds maximum size of {MAX_INPUT_BYTES} bytes"),
+                ));
+            }
+        }
+        let buf = read_bounded(file, MAX_INPUT_BYTES)?;
+        Ok((buf, String::from(path)))
     }
+}
+
+fn parse_thread_count(raw: &str) -> Result<usize, String> {
+    let trimmed = raw.trim();
+    match trimmed.parse::<usize>() {
+        Ok(n) if n >= 1 => Ok(n),
+        _ => Err(format!(
+            "invalid --threads value '{raw}' (expected positive integer >= 1)"
+        )),
+    }
+}
+
+fn parse_thread_list(raw: &str) -> Result<Vec<usize>, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(String::from(
+            "invalid --threads value '' (expected comma-separated positive integers)",
+        ));
+    }
+    let mut out = Vec::new();
+    for part in trimmed.split(',') {
+        out.push(parse_thread_count(part)?);
+    }
+    Ok(out)
 }
 
 fn is_lockfile_name(name: &str, include_req: bool) -> bool {
@@ -184,7 +232,7 @@ fn run_parallel_sweep(
         return files.iter().map(audit_one).collect();
     }
 
-    let chunk_size = (n + t - 1) / t;
+    let chunk_size = n.div_ceil(t);
     std::thread::scope(|scope| {
         let mut handles = Vec::new();
         for chunk in files.chunks(chunk_size) {
@@ -359,7 +407,8 @@ fn format_sweep_json(audits: &[FileAudit], wall_ms: f64, threads: usize) -> Stri
         }
     }
 
-    let mut top_dups: Vec<(String, usize, usize, Vec<String>, Vec<String>)> = dup_culprits
+    type DupCulpritRow = (String, usize, usize, Vec<String>, Vec<String>);
+    let mut top_dups: Vec<DupCulpritRow> = dup_culprits
         .into_iter()
         .map(|(k, (locks, maj_locks, vers, repos))| {
             (
@@ -695,7 +744,7 @@ fn run_bench(
         }
     }
     // LPT scheduling: largest lockfiles first maximizes multi-core load balance
-    corpus.sort_by(|a, b| b.1.len().cmp(&a.1.len()));
+    corpus.sort_by_key(|a| std::cmp::Reverse(a.1.len()));
     // Warmup & exact package count
     let mut total_packages = 0usize;
     let mut parse_errors = 0usize;
@@ -850,20 +899,37 @@ fn main() {
                     process::exit(1);
                 }
             };
-            if json_out {
-                println!("{}", analyze_json(&bytes, &hint));
-            } else {
-                match analyze_bytes(&bytes, &hint) {
-                    Ok((_, report)) => print_human_audit(path, &report),
-                    Err(e) => {
-                        eprintln!("dee-pkg: parse error: {}", e.message);
-                        process::exit(1);
+            match analyze_bytes(&bytes, &hint) {
+                Ok((_, report)) => {
+                    if json_out {
+                        println!("{}", format_audit_json(&report));
+                    } else {
+                        print_human_audit(path, &report);
                     }
+                }
+                Err(e) => {
+                    if json_out {
+                        println!("{}", format_error_json(e.message));
+                    } else {
+                        eprintln!("dee-pkg: parse error: {}", e.message);
+                    }
+                    process::exit(1);
                 }
             }
         }
         "sbom" => {
-            let Some(path) = args.get(1) else {
+            let mut file = None;
+            for a in &args[1..] {
+                if a == "--json" {
+                    continue;
+                } else if file.is_none() {
+                    file = Some(a.as_str());
+                } else {
+                    usage();
+                    process::exit(2);
+                }
+            }
+            let Some(path) = file else {
                 usage();
                 process::exit(2);
             };
@@ -874,7 +940,14 @@ fn main() {
                     process::exit(1);
                 }
             };
-            println!("{}", export_sbom_json(&bytes, &hint));
+            match parse_lockfile(&hint, &bytes) {
+                Ok(parsed) => println!("{}", format_cyclonedx_json(&parsed)),
+                Err(e) => {
+                    println!("{}", format_error_json(e.message));
+                    eprintln!("dee-pkg: parse error: {}", e.message);
+                    process::exit(1);
+                }
+            }
         }
         "sweep" => {
             let mut paths = Vec::new();
@@ -887,11 +960,29 @@ fn main() {
             while i < args.len() {
                 match args[i].as_str() {
                     "--threads" => {
-                        if let Some(v) = args.get(i + 1) {
-                            threads = v.parse().unwrap_or(threads);
-                            i += 2;
-                            continue;
-                        }
+                        let Some(v) = args.get(i + 1) else {
+                            eprintln!("dee-pkg: missing value for --threads");
+                            process::exit(2);
+                        };
+                        threads = match parse_thread_count(v) {
+                            Ok(n) => n,
+                            Err(msg) => {
+                                eprintln!("dee-pkg: {msg}");
+                                process::exit(2);
+                            }
+                        };
+                        i += 2;
+                        continue;
+                    }
+                    arg if arg.starts_with("--threads=") => {
+                        let v = &arg["--threads=".len()..];
+                        threads = match parse_thread_count(v) {
+                            Ok(n) => n,
+                            Err(msg) => {
+                                eprintln!("dee-pkg: {msg}");
+                                process::exit(2);
+                            }
+                        };
                     }
                     "--include-requirements" => include_req = true,
                     "--json" => json_out = true,
@@ -932,21 +1023,46 @@ fn main() {
             while i < args.len() {
                 match args[i].as_str() {
                     "--threads" => {
-                        if let Some(v) = args.get(i + 1) {
-                            threads_list = v
-                                .split(',')
-                                .filter_map(|s| s.trim().parse::<usize>().ok())
-                                .collect();
-                            i += 2;
-                            continue;
-                        }
+                        let Some(v) = args.get(i + 1) else {
+                            eprintln!("dee-pkg: missing value for --threads");
+                            process::exit(2);
+                        };
+                        threads_list = match parse_thread_list(v) {
+                            Ok(list) => list,
+                            Err(msg) => {
+                                eprintln!("dee-pkg: {msg}");
+                                process::exit(2);
+                            }
+                        };
+                        i += 2;
+                        continue;
+                    }
+                    arg if arg.starts_with("--threads=") => {
+                        let v = &arg["--threads=".len()..];
+                        threads_list = match parse_thread_list(v) {
+                            Ok(list) => list,
+                            Err(msg) => {
+                                eprintln!("dee-pkg: {msg}");
+                                process::exit(2);
+                            }
+                        };
                     }
                     "--iters" => {
-                        if let Some(v) = args.get(i + 1) {
-                            iters = v.parse().unwrap_or(25).max(1);
-                            i += 2;
-                            continue;
-                        }
+                        let Some(v) = args.get(i + 1) else {
+                            eprintln!("dee-pkg: missing value for --iters");
+                            process::exit(2);
+                        };
+                        iters = match v.trim().parse::<usize>() {
+                            Ok(n) if n >= 1 => n,
+                            _ => {
+                                eprintln!(
+                                    "dee-pkg: invalid --iters value '{v}' (expected positive integer >= 1)"
+                                );
+                                process::exit(2);
+                            }
+                        };
+                        i += 2;
+                        continue;
                     }
                     "--include-requirements" => include_req = true,
                     "--json" => {}
@@ -985,5 +1101,38 @@ fn main() {
                 process::exit(2);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn read_bounded_enforces_exact_cap() {
+        let ok_data = vec![b'x'; 1024];
+        let got = read_bounded(io::Cursor::new(&ok_data), 1024).unwrap();
+        assert_eq!(got.len(), 1024);
+
+        let over_data = vec![b'x'; 1025];
+        let err = read_bounded(io::Cursor::new(&over_data), 1024).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn thread_validators_reject_zero_empty_and_non_numeric() {
+        assert_eq!(parse_thread_count("1").unwrap(), 1);
+        assert_eq!(parse_thread_count("12").unwrap(), 12);
+        assert!(parse_thread_count("0").is_err());
+        assert!(parse_thread_count("").is_err());
+        assert!(parse_thread_count("-2").is_err());
+        assert!(parse_thread_count("abc").is_err());
+
+        assert_eq!(parse_thread_list("1,4,12").unwrap(), vec![1, 4, 12]);
+        assert!(parse_thread_list("").is_err());
+        assert!(parse_thread_list("0").is_err());
+        assert!(parse_thread_list("1,0,4").is_err());
+        assert!(parse_thread_list("1,,4").is_err());
+        assert!(parse_thread_list("1,abc").is_err());
     }
 }

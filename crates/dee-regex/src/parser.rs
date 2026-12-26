@@ -281,7 +281,7 @@ impl<'a> Parser<'a> {
             Group(GroupKind),
             Look(LookKind),
             InlineEmpty,
-            Backref,
+            Backref(u16),
         }
 
         let wrap = if self.peek() == Some(b'?') {
@@ -324,9 +324,11 @@ impl<'a> Parser<'a> {
                     self.pos += 1;
                     if self.peek() == Some(b'=') {
                         self.pos += 1;
-                        let _ = self.read_group_name(b')')?;
+                        let name_pos = self.pos;
+                        let name = self.read_group_name(b')')?;
+                        let idx = self.resolve_group_name(&name, name_pos)?;
                         self.has_backref = true;
-                        Wrap::Backref
+                        Wrap::Backref(idx)
                     } else {
                         return Err(ParseError::new("unsupported (?...)", start));
                     }
@@ -365,9 +367,9 @@ impl<'a> Parser<'a> {
 
         let expr = match wrap {
             Wrap::InlineEmpty => Expr::Empty,
-            Wrap::Backref => {
+            Wrap::Backref(idx) => {
                 self.flags = saved_flags;
-                Expr::Backref(1)
+                Expr::Backref(idx)
             }
             Wrap::Group(kind) => {
                 let inner = self.parse_alt()?;
@@ -392,6 +394,15 @@ impl<'a> Parser<'a> {
         let idx = self.num_groups;
         self.group_names.push((idx, name.clone()));
         Ok(GroupKind::Named(idx, name))
+    }
+
+    fn resolve_group_name(&self, name: &str, pos: usize) -> Result<u16, ParseError> {
+        for &(idx, ref existing) in &self.group_names {
+            if existing == name {
+                return Ok(idx);
+            }
+        }
+        Err(ParseError::new("unknown group name", pos))
     }
 
     fn read_group_name(&mut self, term: u8) -> Result<String, ParseError> {
@@ -524,6 +535,17 @@ impl<'a> Parser<'a> {
             '1'..='9' => {
                 self.has_backref = true;
                 Expr::Backref((ch as u8 - b'0') as u16)
+            }
+            'k' => {
+                if self.peek() != Some(b'<') {
+                    return Err(ParseError::new("expected '<' after \\k", self.pos));
+                }
+                self.pos += 1;
+                let name_pos = self.pos;
+                let name = self.read_group_name(b'>')?;
+                let idx = self.resolve_group_name(&name, name_pos)?;
+                self.has_backref = true;
+                Expr::Backref(idx)
             }
             'p' | 'P' if self.peek() == Some(b'{') => {
                 self.pos += 1;

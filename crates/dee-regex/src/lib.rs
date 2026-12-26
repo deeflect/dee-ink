@@ -26,7 +26,7 @@ use crate::ast::{Flags, ParsedRegex};
 use crate::json::{safe_slice, JsonBuf};
 use crate::nfa::{compile, Program};
 use crate::parser::parse_regex;
-use crate::pikevm::{find_all_with, stress_is_match};
+use crate::pikevm::{find_all_with, stress_is_match, UNMATCHED_SLOT};
 use crate::railroad::{write_nfa_graph_json, write_railroad_json};
 use crate::redos::{analyze, RedosReport};
 
@@ -131,8 +131,8 @@ pub fn match_json(pattern: &str, flags_str: &str, text: &str) -> String {
             }
             mn += 1;
             mj.ch('{');
-            mj.kv_u32(false, "start", start as u32);
-            mj.kv_u32(true, "end", end as u32);
+            mj.kv_u64(false, "start", start as u64);
+            mj.kv_u64(true, "end", end as u64);
             mj.kv_str(true, "text", safe_slice(text, start, end));
             mj.ckey("groups");
             mj.ch('[');
@@ -147,11 +147,17 @@ pub fn match_json(pattern: &str, flags_str: &str, text: &str) -> String {
                 if let Some((_, name)) = parsed.group_names.iter().find(|(id, _)| *id as usize == gi) {
                     mj.kv_str(true, "name", name);
                 }
-                let hit = s >= 0 && e >= s;
+                let hit = s != UNMATCHED_SLOT && e != UNMATCHED_SLOT && e >= s;
                 mj.kv_bool(true, "matched", hit);
-                mj.kv_i32(true, "start", if hit { s } else { -1 });
-                mj.kv_i32(true, "end", if hit { e } else { -1 });
-                mj.kv_str(true, "text", if hit { safe_slice(text, s as usize, e as usize) } else { "" });
+                if hit {
+                    mj.kv_u64(true, "start", s as u64);
+                    mj.kv_u64(true, "end", e as u64);
+                    mj.kv_str(true, "text", safe_slice(text, s, e));
+                } else {
+                    mj.kv_i32(true, "start", -1);
+                    mj.kv_i32(true, "end", -1);
+                    mj.kv_str(true, "text", "");
+                }
                 mj.ch('}');
             }
             mj.raw("]}");
