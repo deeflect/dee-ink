@@ -433,15 +433,25 @@ impl<'a> Analyzer<'a> {
             if i + 1 >= items.len() || !items[i + 1..].iter().any(|n| !is_nullable(n) && !is_zero_width(n)) {
                 continue;
             }
-            if i == 0 {
+            let leading_unanchored = items[..i].iter().all(|n| {
+                is_empty_expr(n)
+                    || (scan_cs.contains_char('\n')
+                        && matches!(unwrap_group(n).kind, Expr::Assert(AssertKind::StartLine)))
+            });
+            if leading_unanchored {
                 if scan_unbounded && scan_cs.has_ascii() {
-                    let span = Span::new(items[0].span.start, items[items.len() - 1].span.end);
+                    let span = Span::new(items[i].span.start, items[items.len() - 1].span.end);
                     if !self.findings.iter().any(|f| f.span.start <= span.start && f.span.end >= span.end) {
                         let pump = ch_str(scan_cs.pick_witness().unwrap_or('a'));
-                        let suffix = scan_cs.union(seq_first(&items[1..], follow)).pick_non_member();
+                        let suffix = scan_cs.union(seq_first(&items[i + 1..], follow)).pick_non_member();
                         self.max_poly_degree = self.max_poly_degree.max(2);
-                        let mut rw_pat = String::from("^");
-                        rw_pat.push_str(self.src);
+                        let rw_pat = if i == 0 {
+                            let mut s = String::from("^");
+                            s.push_str(self.src);
+                            s
+                        } else {
+                            String::new()
+                        };
                         self.push(RuleKind::UnanchoredPrefix, Severity::Polynomial, 2, 0, span, String::new(), pump, suffix, rw_pat);
                     }
                 }
@@ -625,10 +635,22 @@ fn eps_dfs(prog: &Program, pc: usize, count: &mut [u8], depth: usize) {
 
 // --- Zero-Alloc AST Algebra Helpers ---
 
+fn is_empty_expr(node: &Node) -> bool {
+    match &node.kind {
+        Expr::Empty => true,
+        Expr::Group { inner, .. } => is_empty_expr(inner),
+        _ => false,
+    }
+}
+
 pub fn is_anchored_start(node: &Node) -> bool {
     match &node.kind {
-        Expr::Assert(AssertKind::StartText | AssertKind::StartLine) => true,
-        Expr::Seq(items) => items.first().map(is_anchored_start).unwrap_or(false),
+        Expr::Assert(AssertKind::StartText) => true,
+        Expr::Seq(items) => items
+            .iter()
+            .find(|n| !is_empty_expr(n))
+            .map(is_anchored_start)
+            .unwrap_or(false),
         Expr::Group { inner, .. } => is_anchored_start(inner),
         Expr::Alt(branches) => !branches.is_empty() && branches.iter().all(is_anchored_start),
         _ => false,

@@ -468,13 +468,23 @@ impl<'a> Cursor<'a> {
 /// Reusable scratch buffers for zero-allocation line projection.
 pub struct ProjectScratch {
     pub key_buf: Vec<u8>,
+    leaf_stack: Vec<usize>,
+    desc_stack: Vec<usize>,
 }
 
 impl ProjectScratch {
     pub fn new() -> Self {
         Self {
             key_buf: Vec::with_capacity(64),
+            leaf_stack: Vec::new(),
+            desc_stack: Vec::new(),
         }
+    }
+}
+
+impl Default for ProjectScratch {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -494,11 +504,7 @@ pub fn scan_project_line<'a>(
     if cur.peek() != Some(b'{') {
         return false;
     }
-    let active_mask: u64 = if paths.len() >= 64 {
-        u64::MAX
-    } else {
-        (1u64 << paths.len()) - 1
-    };
+    let paths = &paths[..paths.len().min(out.len())];
     let mut top_len_mask: u64 = 0;
     for p in paths {
         top_len_mask |= 1u64 << p.segs[0].len().min(63);
@@ -506,7 +512,19 @@ pub fn scan_project_line<'a>(
             top_len_mask |= 1u64 << p.full.len().min(63);
         }
     }
-    if !scan_project_obj(&mut cur, paths, out, scratch, 0, active_mask, top_len_mask) {
+    let ok = if paths.len() <= 64 {
+        let active_mask: u64 = if paths.len() == 64 {
+            u64::MAX
+        } else {
+            (1u64 << paths.len()) - 1
+        };
+        scan_project_obj(&mut cur, paths, out, scratch, 0, active_mask, top_len_mask)
+    } else {
+        scratch.leaf_stack.clear();
+        scratch.desc_stack.clear();
+        scan_project_obj_wide(&mut cur, paths, out, scratch, 0, None, top_len_mask)
+    };
+    if !ok {
         return false;
     }
     cur.skip_ws();
@@ -563,12 +581,10 @@ fn scan_project_obj<'a>(
                 }
                 scratch.key_buf.as_slice()
             };
-            let count = paths.len().min(64);
-            for idx in 0..count {
+            for (idx, p) in paths.iter().enumerate() {
                 if (active_mask & (1u64 << idx)) == 0 {
                     continue;
                 }
-                let p = &paths[idx];
                 if depth == 0 && p.segs.len() > 1 && p.full.as_slice() == key_bytes {
                     leaf_mask |= 1u64 << idx;
                     continue;
@@ -611,6 +627,158 @@ fn scan_project_obj<'a>(
             };
             assign_leaf_matches(out, leaf_mask, val);
         }
+
+        cur.skip_ws();
+        match cur.peek() {
+            Some(b',') => {
+                cur.i += 1;
+            }
+            Some(b'}') => {
+                cur.i += 1;
+                return true;
+            }
+            _ => return false,
+        }
+    }
+}
+
+fn scan_project_obj_wide<'a>(
+    cur: &mut Cursor<'a>,
+    paths: &[CompiledPath],
+    out: &mut [Option<RawVal<'a>>],
+    scratch: &mut ProjectScratch,
+    depth: usize,
+    active_range: Option<(usize, usize)>,
+    top_len_mask: u64,
+) -> bool {
+    if depth > MAX_JSON_DEPTH {
+        return false;
+    }
+    if cur.peek() != Some(b'{') {
+        return false;
+    }
+    cur.i += 1;
+    cur.skip_ws();
+    if cur.peek() == Some(b'}') {
+        cur.i += 1;
+        return true;
+    }
+    let has_active = match active_range {
+        None => !paths.is_empty(),
+        Some((s, e)) => s < e,
+    };
+    loop {
+        cur.skip_ws();
+        let Some((raw_key, key_escaped)) = cur.scan_string() else {
+            return false;
+        };
+        cur.skip_ws();
+        if cur.peek() != Some(b':') {
+            return false;
+        }
+        cur.i += 1;
+
+        let leaf_base = scratch.leaf_stack.len();
+        let desc_base = scratch.desc_stack.len();
+
+        let maybe_hit = has_active
+            && (depth > 0
+                || key_escaped
+                || (top_len_mask & (1u64 << raw_key.len().min(63))) != 0);
+
+        if maybe_hit {
+            let key_bytes: &[u8] = if !key_escaped {
+                raw_key
+            } else {
+                scratch.key_buf.clear();
+                if !unescape_json_str(raw_key, &mut scratch.key_buf) {
+                    return false;
+                }
+                scratch.key_buf.as_slice()
+            };
+            let (start_i, end_i, from_stack) = match active_range {
+                None => (0, paths.len(), false),
+                Some((s, e)) => (s, e, true),
+            };
+            for pos in start_i..end_i {
+                let idx = if from_stack {
+                    scratch.desc_stack[pos]
+                } else {
+                    pos
+                };
+                let p = &paths[idx];
+                if depth == 0 && p.segs.len() > 1 && p.full.as_slice() == key_bytes {
+                    scratch.leaf_stack.push(idx);
+                    continue;
+                }
+                if depth < p.segs.len() && p.segs[depth].as_slice() == key_bytes {
+                    if depth + 1 == p.segs.len() {
+                        scratch.leaf_stack.push(idx);
+                    } else {
+                        scratch.desc_stack.push(idx);
+                    }
+                }
+            }
+        }
+
+        let has_leaf = scratch.leaf_stack.len() > leaf_base;
+        let has_desc = scratch.desc_stack.len() > desc_base;
+
+        if !has_leaf && !has_desc {
+            if !cur.skip_value(depth + 1) {
+                scratch.leaf_stack.truncate(leaf_base);
+                scratch.desc_stack.truncate(desc_base);
+                return false;
+            }
+        } else if has_desc {
+            cur.skip_ws();
+            if cur.peek() == Some(b'{') {
+                let start_obj = cur.i;
+                let desc_end = scratch.desc_stack.len();
+                if !scan_project_obj_wide(
+                    cur,
+                    paths,
+                    out,
+                    scratch,
+                    depth + 1,
+                    Some((desc_base, desc_end)),
+                    u64::MAX,
+                ) {
+                    scratch.leaf_stack.truncate(leaf_base);
+                    scratch.desc_stack.truncate(desc_base);
+                    return false;
+                }
+                if has_leaf {
+                    let raw_obj = RawVal::RawJson(&cur.b[start_obj..cur.i]);
+                    for &idx in &scratch.leaf_stack[leaf_base..] {
+                        out[idx] = Some(raw_obj);
+                    }
+                }
+            } else {
+                let Some(val) = cur.scan_value(depth + 1) else {
+                    scratch.leaf_stack.truncate(leaf_base);
+                    scratch.desc_stack.truncate(desc_base);
+                    return false;
+                };
+                if has_leaf {
+                    for &idx in &scratch.leaf_stack[leaf_base..] {
+                        out[idx] = Some(val);
+                    }
+                }
+            }
+        } else {
+            let Some(val) = cur.scan_value(depth + 1) else {
+                scratch.leaf_stack.truncate(leaf_base);
+                scratch.desc_stack.truncate(desc_base);
+                return false;
+            };
+            for &idx in &scratch.leaf_stack[leaf_base..] {
+                out[idx] = Some(val);
+            }
+        }
+
+        scratch.leaf_stack.truncate(leaf_base);
+        scratch.desc_stack.truncate(desc_base);
 
         cur.skip_ws();
         match cur.peek() {

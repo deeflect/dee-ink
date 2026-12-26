@@ -70,7 +70,7 @@ pub fn compile(parsed: &ParsedRegex) -> Result<Program, CompileError> {
     c.emit(Inst::Save(1))?;
     c.emit(Inst::Match)?;
 
-    let anchored_start = !parsed.flags.multiline && crate::redos::is_anchored_start(&parsed.root);
+    let anchored_start = crate::redos::is_anchored_start(&parsed.root);
     Ok(Program {
         insts: c.insts,
         classes: c.classes,

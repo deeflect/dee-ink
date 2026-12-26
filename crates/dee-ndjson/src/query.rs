@@ -491,7 +491,7 @@ fn ln_f64(x: f64) -> f64 {
     let m_bits = (bits & 0x000f_ffff_ffff_ffff) | 0x3ff0_0000_0000_0000;
     let mut m = f64::from_bits(m_bits);
     let mut exp = e as f64;
-    if m > 1.414_213_562_373_095_1 {
+    if m > core::f64::consts::SQRT_2 {
         m *= 0.5;
         exp += 1.0;
     }
@@ -502,7 +502,7 @@ fn ln_f64(x: f64) -> f64 {
         * (1.0
             + y2 * (1.0 / 3.0
                 + y2 * (1.0 / 5.0 + y2 * (1.0 / 7.0 + y2 * (1.0 / 9.0 + y2 * (1.0 / 11.0))))));
-    poly + exp * 0.693_147_180_559_945_3
+    poly + exp * core::f64::consts::LN_2
 }
 
 fn hll_estimate(regs: &[u8; HLL_REGS]) -> u64 {

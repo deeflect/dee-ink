@@ -356,3 +356,54 @@ fn t22_fuzz_and_malformed_bounds_safety() {
         let _ = match_json(&s, "", "aab01! ");
     }
 }
+
+#[test]
+fn t23_inline_multiline_start_anchor_and_redos() {
+    // Inline `(?m)^foo` and scoped `(?m:^foo)` must match lines 2+ and not set anchored_start.
+    let text = "bar\nfoo\nbaz\nfoo";
+    for pat in [r"(?m)^foo", r"(?m:^foo)", r"(?m)^foo$", r"(?m:^foo$)"] {
+        let parsed = parse_regex(pat, Flags::default()).unwrap();
+        let prog = compile(&parsed).unwrap();
+        assert!(!prog.anchored_start, "{pat} must not set prog.anchored_start");
+        assert_eq!(run_find(pat, "", text), vec!["foo", "foo"], "failed for {pat}");
+        assert!(stress_is_match(&prog, "bar\nfoo").matched, "stress_is_match failed for {pat}");
+    }
+
+    // True start-of-text anchors (`^foo`, `\Afoo`, `(?i)^foo`, `(?m)\Afoo`) stay start-anchored.
+    for (pat, flags) in [
+        (r"^foo", ""),
+        (r"\Afoo", ""),
+        (r"\Afoo", "m"),
+        (r"(?i)^foo", ""),
+        (r"(?m)\Afoo", ""),
+    ] {
+        let parsed = parse_regex(pat, Flags::parse(flags).unwrap()).unwrap();
+        let prog = compile(&parsed).unwrap();
+        assert!(prog.anchored_start, "{pat} (flags={flags}) must stay start-anchored");
+        assert!(run_find(pat, flags, "bar\nfoo").is_empty(), "{pat} must not match line 2");
+        assert_eq!(run_find(pat, flags, "foo\nfoo"), vec!["foo"], "{pat} must only match start of text");
+    }
+
+    // Inline `(?m)` must not suppress unanchored / multiline ReDoS warnings.
+    let r_neg_scoped = classify(r"(?m:^<div\s[^>]+></div>)", "");
+    assert_eq!(r_neg_scoped.severity, Severity::Polynomial);
+    assert_eq!(r_neg_scoped.findings[0].rule, "OVERLAPPING_NEGATED_SCAN");
+
+    let r_neg_inline = classify(r"(?m)^<div\s[^>]+></div>", "");
+    assert_eq!(r_neg_inline.severity, Severity::Polynomial);
+    assert_eq!(r_neg_inline.findings[0].rule, "OVERLAPPING_NEGATED_SCAN");
+
+    let r_unanchored_inline = classify(r"(?m)a+b", "");
+    assert_eq!(r_unanchored_inline.severity, Severity::Polynomial);
+    assert_eq!(r_unanchored_inline.findings[0].rule, "UNANCHORED_PREFIX_QUANTIFIER");
+
+    let r_multiline_cross_nl = classify(r"(?m:^[\s\S]+b)", "");
+    assert_eq!(r_multiline_cross_nl.severity, Severity::Polynomial);
+    assert_eq!(r_multiline_cross_nl.findings[0].rule, "UNANCHORED_PREFIX_QUANTIFIER");
+
+    // True start-of-text anchors keep prefix scans safe.
+    assert_eq!(classify(r"^a+b", "").severity, Severity::Safe);
+    assert_eq!(classify(r"\A[\s\S]+b", "m").severity, Severity::Safe);
+    assert_eq!(classify(r"(?m)\A[\s\S]+b", "").severity, Severity::Safe);
+    assert_eq!(classify(r"^<div\s[^>]+></div>", "").severity, Severity::Safe);
+}

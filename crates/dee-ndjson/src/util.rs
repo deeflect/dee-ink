@@ -302,12 +302,19 @@ pub fn parse_timestamp_sec(bytes: &[u8]) -> Option<i64> {
     if let Some(n) = parse_i64(bytes) {
         return Some(normalize_epoch_sec(n));
     }
-    parse_f64(bytes).map(|f| normalize_epoch_sec(f as i64))
+    const MAX_SAFE_EPOCH_F64: f64 = 1e18;
+    parse_f64(bytes).and_then(|f| {
+        if f.is_finite() && (-MAX_SAFE_EPOCH_F64..=MAX_SAFE_EPOCH_F64).contains(&f) {
+            Some(normalize_epoch_sec(f as i64))
+        } else {
+            None
+        }
+    })
 }
 
 #[inline]
 fn normalize_epoch_sec(n: i64) -> i64 {
-    let abs = n.abs();
+    let abs = n.unsigned_abs();
     if abs >= 1_000_000_000_000_000 {
         n / 1_000_000
     } else if abs >= 1_000_000_000_000 {
@@ -1029,5 +1036,31 @@ impl JsonBuf {
 
     pub fn into_string(self) -> String {
         self.out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{normalize_epoch_sec, parse_timestamp_sec};
+
+    #[test]
+    fn normalize_epoch_sec_handles_i64_min() {
+        assert_eq!(normalize_epoch_sec(i64::MIN), i64::MIN / 1_000_000);
+        assert_eq!(normalize_epoch_sec(i64::MAX), i64::MAX / 1_000_000);
+        assert_eq!(normalize_epoch_sec(1_766_000_000_123), 1_766_000_000);
+        assert_eq!(normalize_epoch_sec(1_766_000_000_123_456), 1_766_000_000);
+        assert_eq!(normalize_epoch_sec(-1_766_000_000_123), -1_766_000_000);
+    }
+
+    #[test]
+    fn parse_timestamp_sec_rejects_extreme_floats() {
+        assert_eq!(parse_timestamp_sec(b"-9223372036854775808"), None);
+        assert_eq!(parse_timestamp_sec(b"-9223372036854775808.0"), None);
+        assert_eq!(parse_timestamp_sec(b"9223372036854775808"), None);
+        assert_eq!(parse_timestamp_sec(b"-1e30"), None);
+        assert_eq!(parse_timestamp_sec(b"1e30"), None);
+        assert_eq!(parse_timestamp_sec(b"-1e308"), None);
+        assert_eq!(parse_timestamp_sec(b"1766000000.5"), Some(1_766_000_000));
+        assert_eq!(parse_timestamp_sec(b"-86400.25"), Some(-86_400));
     }
 }

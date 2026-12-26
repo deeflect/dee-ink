@@ -722,4 +722,92 @@ const data = fs.readFileSync(0);
         };
         assert_eq!(txt, expected_bundle, "12T native JSON != V8 WASM JSON!");
     }
+
+    #[test]
+    fn test_22_project_and_where_over_64_paths() {
+        // Build a JSON object with 75 top-level keys + nested path + flat dotted key past index 64.
+        let mut line = String::from("{");
+        for i in 0..75 {
+            if i > 0 {
+                line.push(',');
+            }
+            line.push_str(&format!("\"c{i}\":{i}"));
+        }
+        line.push_str(",\"deep\":{\"leaf\":\"ok_deep\"},\"flat.dot\":\"ok_flat\",\"status\":\"drop\"}");
+
+        let mut paths: Vec<CompiledPath> = (0..75)
+            .map(|i| CompiledPath::parse(&format!("c{i}")))
+            .collect();
+        paths.push(CompiledPath::parse("deep.leaf"));
+        paths.push(CompiledPath::parse("flat.dot"));
+        paths.push(CompiledPath::parse("status"));
+
+        let mut out = vec![None; paths.len()];
+        let mut sc = ProjectScratch::new();
+        assert!(scan_project_line(line.as_bytes(), &paths, &mut out, &mut sc));
+        for (i, slot) in out.iter().enumerate().take(75) {
+            assert_eq!(
+                slot.unwrap().to_owned_string(),
+                i.to_string(),
+                "column c{i} was truncated or corrupted"
+            );
+        }
+        assert_eq!(out[75].unwrap().to_owned_string(), "ok_deep");
+        assert_eq!(out[76].unwrap().to_owned_string(), "ok_flat");
+        assert_eq!(out[77].unwrap().to_owned_string(), "drop");
+
+        // End-to-end `run_filter` with 70 `--select` columns + `--where` predicates past index 64.
+        // Previously, index >= 64 projected as None, emitting `null` and inverting `!=`!
+        let mut ndjson = String::new();
+        for row_idx in 0..2 {
+            ndjson.push('{');
+            for c in 0..72 {
+                if c > 0 {
+                    ndjson.push(',');
+                }
+                ndjson.push_str(&format!("\"k{c}\":{}", row_idx * 100 + c));
+            }
+            let tag = if row_idx == 0 { "blocked" } else { "allowed" };
+            ndjson.push_str(&format!(",\"tag\":\"{tag}\"}}\n"));
+        }
+        let select: Vec<String> = (0..72).map(|c| format!("k{c}")).collect();
+        let cfg = FilterConfig {
+            wheres: vec![
+                parse_where("tag != blocked").unwrap(),
+                parse_where("k71 == 171").unwrap(),
+            ],
+            select,
+            format: FilterFormat::Ndjson,
+            limit: 0,
+        };
+        let rep = run_filter(ndjson.as_bytes(), &cfg, 1);
+        assert_eq!(rep.matched_lines, 1, "expected only row 1 to match, got: {}", rep.output);
+        assert!(!rep.output.contains(":null"), "columns >= 64 must not silently emit null: {}", rep.output);
+        assert!(rep.output.contains("\"k64\":164"));
+        assert!(rep.output.contains("\"k71\":171"));
+    }
+
+    #[test]
+    fn test_23_extreme_timestamps_no_panic() {
+        let data = concat!(
+            "{\"ts\":-9223372036854775808,\"latency_ms\":10,\"status\":200}\n",
+            "{\"ts\":-9223372036854775808.0,\"latency_ms\":20,\"status\":200}\n",
+            "{\"ts\":-1e30,\"latency_ms\":30,\"status\":200}\n",
+            "{\"ts\":1e30,\"latency_ms\":40,\"status\":200}\n",
+            "{\"ts\":1766000000.5,\"latency_ms\":50,\"status\":200}\n"
+        )
+        .as_bytes();
+        let cfg = SpikesConfig {
+            ts_field: String::from("ts"),
+            metric: String::from("latency_ms"),
+            error_field: String::from("status"),
+            bucket_sec: 60,
+            z_threshold: 3.0,
+            wheres: vec![],
+        };
+        let rep = run_spikes(data, &cfg, 1);
+        assert_eq!(rep.valid_lines, 5);
+        assert_eq!(rep.invalid_ts_lines, 4);
+        assert_eq!(rep.buckets.len(), 1);
+    }
 }
