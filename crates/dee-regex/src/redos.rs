@@ -435,8 +435,7 @@ impl<'a> Analyzer<'a> {
             }
             let leading_unanchored = items[..i].iter().all(|n| {
                 is_empty_expr(n)
-                    || (scan_cs.contains_char('\n')
-                        && matches!(unwrap_group(n).kind, Expr::Assert(AssertKind::StartLine)))
+                    || (scan_cs.contains_char('\n') && is_empty_or_start_line(n))
             });
             if leading_unanchored {
                 if scan_unbounded && scan_cs.has_ascii() {
@@ -455,6 +454,15 @@ impl<'a> Analyzer<'a> {
                         self.push(RuleKind::UnanchoredPrefix, Severity::Polynomial, 2, 0, span, String::new(), pump, suffix, rw_pat);
                     }
                 }
+                continue;
+            }
+
+            let starts_with_line_anchor = items[..i]
+                .iter()
+                .find(|n| !is_empty_expr(n))
+                .map(is_start_line_anchored)
+                .unwrap_or(false);
+            if starts_with_line_anchor && !scan_cs.contains_char('\n') {
                 continue;
             }
 
@@ -639,6 +647,30 @@ fn is_empty_expr(node: &Node) -> bool {
     match &node.kind {
         Expr::Empty => true,
         Expr::Group { inner, .. } => is_empty_expr(inner),
+        Expr::Seq(items) => items.iter().all(is_empty_expr),
+        _ => false,
+    }
+}
+
+fn is_empty_or_start_line(node: &Node) -> bool {
+    match &node.kind {
+        Expr::Empty | Expr::Assert(AssertKind::StartLine) => true,
+        Expr::Group { inner, .. } => is_empty_or_start_line(inner),
+        Expr::Seq(items) => items.iter().all(is_empty_or_start_line),
+        _ => false,
+    }
+}
+
+fn is_start_line_anchored(node: &Node) -> bool {
+    match &node.kind {
+        Expr::Assert(AssertKind::StartLine) => true,
+        Expr::Seq(items) => items
+            .iter()
+            .find(|n| !is_empty_expr(n))
+            .map(is_start_line_anchored)
+            .unwrap_or(false),
+        Expr::Group { inner, .. } => is_start_line_anchored(inner),
+        Expr::Alt(branches) => !branches.is_empty() && branches.iter().all(is_start_line_anchored),
         _ => false,
     }
 }

@@ -369,13 +369,14 @@ fn t23_inline_multiline_start_anchor_and_redos() {
         assert!(stress_is_match(&prog, "bar\nfoo").matched, "stress_is_match failed for {pat}");
     }
 
-    // True start-of-text anchors (`^foo`, `\Afoo`, `(?i)^foo`, `(?m)\Afoo`) stay start-anchored.
+    // True start-of-text anchors (`^foo`, `\Afoo`, `(?i)^foo`, `(?m)\Afoo`, `(?:(?i)(?s))^foo`) stay start-anchored.
     for (pat, flags) in [
         (r"^foo", ""),
         (r"\Afoo", ""),
         (r"\Afoo", "m"),
         (r"(?i)^foo", ""),
         (r"(?m)\Afoo", ""),
+        (r"(?:(?i)(?s))^foo", ""),
     ] {
         let parsed = parse_regex(pat, Flags::parse(flags).unwrap()).unwrap();
         let prog = compile(&parsed).unwrap();
@@ -397,12 +398,29 @@ fn t23_inline_multiline_start_anchor_and_redos() {
     assert_eq!(r_unanchored_inline.severity, Severity::Polynomial);
     assert_eq!(r_unanchored_inline.findings[0].rule, "UNANCHORED_PREFIX_QUANTIFIER");
 
+    let r_unanchored_grouped_flags = classify(r"((?i)(?s))a+b", "");
+    assert_eq!(r_unanchored_grouped_flags.severity, Severity::Polynomial);
+    assert_eq!(r_unanchored_grouped_flags.findings[0].rule, "UNANCHORED_PREFIX_QUANTIFIER");
+
     let r_multiline_cross_nl = classify(r"(?m:^[\s\S]+b)", "");
     assert_eq!(r_multiline_cross_nl.severity, Severity::Polynomial);
     assert_eq!(r_multiline_cross_nl.findings[0].rule, "UNANCHORED_PREFIX_QUANTIFIER");
 
+    let r_multiline_grouped_anchor = classify(r"((?m)^)[\s\S]+b", "");
+    assert_eq!(r_multiline_grouped_anchor.severity, Severity::Polynomial);
+    assert_eq!(r_multiline_grouped_anchor.findings[0].rule, "UNANCHORED_PREFIX_QUANTIFIER");
+
+    // Multiline line-anchored scans that cannot cross `\n` are strictly O(n) and stay Safe.
+    assert_eq!(classify(r"(?m)^foo.+bar", "").severity, Severity::Safe);
+    assert_eq!(classify(r"^foo.+bar", "m").severity, Severity::Safe);
+    assert_eq!(classify(r"(?m:^<div [^>\n]+></div>)", "").severity, Severity::Safe);
+    assert_eq!(classify(r"(?m)^a+b", "").severity, Severity::Safe);
+    assert_eq!(classify(r"(?m)(?:(?i)(?s))^foo.+bar", "").severity, Severity::Safe);
+    assert_eq!(classify(r"(?m)(?:^foo).+bar", "").severity, Severity::Safe);
+
     // True start-of-text anchors keep prefix scans safe.
     assert_eq!(classify(r"^a+b", "").severity, Severity::Safe);
+    assert_eq!(classify(r"(?:(?i)(?s))^a+b", "").severity, Severity::Safe);
     assert_eq!(classify(r"\A[\s\S]+b", "m").severity, Severity::Safe);
     assert_eq!(classify(r"(?m)\A[\s\S]+b", "").severity, Severity::Safe);
     assert_eq!(classify(r"^<div\s[^>]+></div>", "").severity, Severity::Safe);

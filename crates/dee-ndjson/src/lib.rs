@@ -733,17 +733,22 @@ const data = fs.readFileSync(0);
             }
             line.push_str(&format!("\"c{i}\":{i}"));
         }
-        line.push_str(",\"deep\":{\"leaf\":\"ok_deep\"},\"flat.dot\":\"ok_flat\",\"status\":\"drop\"}");
+        line.push_str(",\"deep\":{\"leaf\":\"ok_deep\"},\"a\":{\"b\":\"ok_ab\",\"c\":1},\"flat.dot\":\"ok_flat\",\"status\":\"drop\"}");
 
         let mut paths: Vec<CompiledPath> = (0..75)
             .map(|i| CompiledPath::parse(&format!("c{i}")))
             .collect();
         paths.push(CompiledPath::parse("deep.leaf"));
+        paths.push(CompiledPath::parse("a"));
+        paths.push(CompiledPath::parse("a.b"));
         paths.push(CompiledPath::parse("flat.dot"));
         paths.push(CompiledPath::parse("status"));
 
         let mut out = vec![None; paths.len()];
         let mut sc = ProjectScratch::new();
+        // Reuse `ProjectScratch` across a malformed nested line followed by a valid wide line.
+        let malformed = br#"{"deep":{"leaf":"broken"#;
+        assert!(!scan_project_line(malformed, &paths, &mut out, &mut sc));
         assert!(scan_project_line(line.as_bytes(), &paths, &mut out, &mut sc));
         for (i, slot) in out.iter().enumerate().take(75) {
             assert_eq!(
@@ -753,8 +758,10 @@ const data = fs.readFileSync(0);
             );
         }
         assert_eq!(out[75].unwrap().to_owned_string(), "ok_deep");
-        assert_eq!(out[76].unwrap().to_owned_string(), "ok_flat");
-        assert_eq!(out[77].unwrap().to_owned_string(), "drop");
+        assert_eq!(out[76].unwrap().to_owned_string(), r#"{"b":"ok_ab","c":1}"#);
+        assert_eq!(out[77].unwrap().to_owned_string(), "ok_ab");
+        assert_eq!(out[78].unwrap().to_owned_string(), "ok_flat");
+        assert_eq!(out[79].unwrap().to_owned_string(), "drop");
 
         // End-to-end `run_filter` with 70 `--select` columns + `--where` predicates past index 64.
         // Previously, index >= 64 projected as None, emitting `null` and inverting `!=`!
