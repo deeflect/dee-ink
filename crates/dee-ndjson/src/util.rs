@@ -343,7 +343,7 @@ fn put2(b: &mut [u8; 20], off: usize, v: u32) {
     b[off + 1] = b'0' + (v % 10) as u8;
 }
 
-/// 64-bit FNV-1a hash for byte slices.
+/// 64-bit FNV-1a hash for byte slices (deterministic; used for cross-chunk/WASM HLL).
 #[inline]
 pub fn fnv1a_64(bytes: &[u8]) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
@@ -354,17 +354,140 @@ pub fn fnv1a_64(bytes: &[u8]) -> u64 {
     h
 }
 
+#[inline]
+fn sip_round(v0: &mut u64, v1: &mut u64, v2: &mut u64, v3: &mut u64) {
+    *v0 = v0.wrapping_add(*v1);
+    *v1 = v1.rotate_left(13);
+    *v1 ^= *v0;
+    *v0 = v0.rotate_left(32);
+    *v2 = v2.wrapping_add(*v3);
+    *v3 = v3.rotate_left(16);
+    *v3 ^= *v2;
+    *v0 = v0.wrapping_add(*v3);
+    *v3 = v3.rotate_left(21);
+    *v3 ^= *v0;
+    *v2 = v2.wrapping_add(*v1);
+    *v1 = v1.rotate_left(17);
+    *v1 ^= *v2;
+    *v2 = v2.rotate_left(32);
+}
+
+/// Keyed SipHash-1-3 for HashDoS-resistant table indexing (`no_std`, zero dependencies).
+#[inline]
+pub fn siphash13(k0: u64, k1: u64, bytes: &[u8]) -> u64 {
+    let mut v0 = 0x736f_6d65_7073_6575u64 ^ k0;
+    let mut v1 = 0x646f_7261_6e64_6f6du64 ^ k1;
+    let mut v2 = 0x6c79_6765_6e65_7261u64 ^ k0;
+    let mut v3 = 0x7465_6462_7974_6573u64 ^ k1;
+
+    let len = bytes.len();
+    let mut i = 0usize;
+    while i + 8 <= len {
+        let m = u64::from_le_bytes([
+            bytes[i],
+            bytes[i + 1],
+            bytes[i + 2],
+            bytes[i + 3],
+            bytes[i + 4],
+            bytes[i + 5],
+            bytes[i + 6],
+            bytes[i + 7],
+        ]);
+        v3 ^= m;
+        sip_round(&mut v0, &mut v1, &mut v2, &mut v3);
+        v0 ^= m;
+        i += 8;
+    }
+
+    let mut b = ((len as u64) & 0xff) << 56;
+    let rem = &bytes[i..];
+    if rem.len() >= 7 {
+        b |= (rem[6] as u64) << 48;
+    }
+    if rem.len() >= 6 {
+        b |= (rem[5] as u64) << 40;
+    }
+    if rem.len() >= 5 {
+        b |= (rem[4] as u64) << 32;
+    }
+    if rem.len() >= 4 {
+        b |= (rem[3] as u64) << 24;
+    }
+    if rem.len() >= 3 {
+        b |= (rem[2] as u64) << 16;
+    }
+    if rem.len() >= 2 {
+        b |= (rem[1] as u64) << 8;
+    }
+    if !rem.is_empty() {
+        b |= rem[0] as u64;
+    }
+
+    v3 ^= b;
+    sip_round(&mut v0, &mut v1, &mut v2, &mut v3);
+    v0 ^= b;
+
+    v2 ^= 0xff;
+    sip_round(&mut v0, &mut v1, &mut v2, &mut v3);
+    sip_round(&mut v0, &mut v1, &mut v2, &mut v3);
+    sip_round(&mut v0, &mut v1, &mut v2, &mut v3);
+
+    v0 ^ v1 ^ v2 ^ v3
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn next_hash_seed() -> (u64, u64) {
+    use std::collections::hash_map::RandomState;
+    use std::hash::{BuildHasher, Hasher};
+
+    let rs = RandomState::new();
+    let mut h0 = rs.build_hasher();
+    h0.write_u64(0x9e37_79b9_7f4a_7c15);
+    let k0 = h0.finish();
+    let mut h1 = rs.build_hasher();
+    h1.write_u64(0xbf58_476d_1ce4_e5b9);
+    let k1 = h1.finish();
+    (k0, k1)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn next_hash_seed() -> (u64, u64) {
+    use core::sync::atomic::{AtomicUsize, Ordering};
+
+    #[inline]
+    fn splitmix64(mut z: u64) -> u64 {
+        z = z.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    }
+
+    static COUNTER: AtomicUsize = AtomicUsize::new(1);
+    let c = COUNTER.fetch_add(1, Ordering::Relaxed) as u64;
+    let addr = (&c as *const u64) as u64;
+    let k0 = splitmix64(c.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ addr.rotate_left(17));
+    let k1 = splitmix64(k0 ^ 0xbf58_476d_1ce4_e5b9);
+    (k0, k1)
+}
+
 /// Non-generic open-addressed byte-key index shared by all byte maps (compiled ONCE!).
+/// Uses per-instance randomly seeded SipHash-1-3 so probing cannot be hash-flooded while
+/// preserving deterministic insertion order in `keys`.
 pub struct ByteIndex {
     pub keys: Vec<Vec<u8>>,
     slots: Vec<u32>,
+    k0: u64,
+    k1: u64,
 }
 
 impl ByteIndex {
     pub fn new() -> Self {
+        let (k0, k1) = next_hash_seed();
         Self {
             keys: Vec::new(),
             slots: Vec::new(),
+            k0,
+            k1,
         }
     }
 
@@ -373,15 +496,28 @@ impl ByteIndex {
         while sz < cap * 2 {
             sz <<= 1;
         }
+        let (k0, k1) = next_hash_seed();
         Self {
             keys: Vec::with_capacity(cap),
             slots: vec![0u32; sz],
+            k0,
+            k1,
         }
+    }
+
+    #[inline]
+    pub fn hash_key(&self, key: &[u8]) -> u64 {
+        siphash13(self.k0, self.k1, key)
     }
 
     #[inline]
     pub fn len(&self) -> usize {
         self.keys.len()
+    }
+
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.keys.is_empty()
     }
 
     pub fn clear(&mut self) {
@@ -399,7 +535,7 @@ impl ByteIndex {
         let mask = new_sz - 1;
         let mut new_slots = vec![0u32; new_sz];
         for (idx, k) in self.keys.iter().enumerate() {
-            let mut pos = (fnv1a_64(k) as usize) & mask;
+            let mut pos = (self.hash_key(k) as usize) & mask;
             while new_slots[pos] != 0 {
                 pos = (pos + 1) & mask;
             }
@@ -414,7 +550,7 @@ impl ByteIndex {
             return None;
         }
         let mask = self.slots.len() - 1;
-        let mut pos = (fnv1a_64(key) as usize) & mask;
+        let mut pos = (self.hash_key(key) as usize) & mask;
         loop {
             let s = self.slots[pos];
             if s == 0 {
@@ -435,7 +571,7 @@ impl ByteIndex {
             self.grow();
         }
         let mask = self.slots.len() - 1;
-        let mut pos = (fnv1a_64(key) as usize) & mask;
+        let mut pos = (self.hash_key(key) as usize) & mask;
         loop {
             let s = self.slots[pos];
             if s == 0 {
@@ -450,6 +586,12 @@ impl ByteIndex {
             }
             pos = (pos + 1) & mask;
         }
+    }
+}
+
+impl Default for ByteIndex {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -479,6 +621,11 @@ impl<V> FastByteMap<V> {
         self.vals.len()
     }
 
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.vals.is_empty()
+    }
+
     pub fn clear(&mut self) {
         self.index.clear();
         self.vals.clear();
@@ -499,11 +646,18 @@ impl<V> FastByteMap<V> {
     }
 }
 
+impl<V> Default for FastByteMap<V> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Compact open-addressed `i64`-keyed map for time-bucket aggregation.
 pub struct FastI64Map<V> {
     pub keys: Vec<i64>,
     pub vals: Vec<V>,
     slots: Vec<u32>,
+    seed: u64,
 }
 
 impl<V> FastI64Map<V> {
@@ -512,12 +666,13 @@ impl<V> FastI64Map<V> {
             keys: Vec::new(),
             vals: Vec::new(),
             slots: Vec::new(),
+            seed: next_hash_seed().0,
         }
     }
 
     #[inline]
-    fn hash_i64(x: i64) -> usize {
-        let mut z = (x as u64).wrapping_add(0x9e3779b97f4a7c15);
+    fn hash_i64(seed: u64, x: i64) -> usize {
+        let mut z = (x as u64).wrapping_add(seed).wrapping_add(0x9e3779b97f4a7c15);
         z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
         z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
         (z ^ (z >> 31)) as usize
@@ -533,7 +688,7 @@ impl<V> FastI64Map<V> {
         let mask = new_sz - 1;
         let mut new_slots = vec![0u32; new_sz];
         for (idx, &k) in self.keys.iter().enumerate() {
-            let mut pos = Self::hash_i64(k) & mask;
+            let mut pos = Self::hash_i64(self.seed, k) & mask;
             while new_slots[pos] != 0 {
                 pos = (pos + 1) & mask;
             }
@@ -547,7 +702,7 @@ impl<V> FastI64Map<V> {
             self.grow();
         }
         let mask = self.slots.len() - 1;
-        let mut pos = Self::hash_i64(key) & mask;
+        let mut pos = Self::hash_i64(self.seed, key) & mask;
         loop {
             let s = self.slots[pos];
             if s == 0 {
@@ -563,6 +718,12 @@ impl<V> FastI64Map<V> {
             }
             pos = (pos + 1) & mask;
         }
+    }
+}
+
+impl<V> Default for FastI64Map<V> {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

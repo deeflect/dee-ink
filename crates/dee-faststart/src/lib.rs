@@ -25,7 +25,10 @@ pub use mp4::{
     RelocateStatus, SampleShift, SliceSource, TopBox,
 };
 #[cfg(not(target_arch = "wasm32"))]
-pub use mp4::{check_file, relocate_file, verify_files, FileSource, VerifyReport};
+pub use mp4::{
+    check_file, relocate_file, relocate_file_exclusive, relocate_to_file, verify_files, FileSource,
+    VerifyReport,
+};
 pub use sha256::{sha256_hex, Sha256};
 
 /// Checks an in-memory MP4/MOV buffer and returns a deterministic `FRAMEWORK.md` JSON envelope.

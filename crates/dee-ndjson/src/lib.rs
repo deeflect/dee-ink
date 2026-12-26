@@ -722,4 +722,117 @@ const data = fs.readFileSync(0);
         };
         assert_eq!(txt, expected_bundle, "12T native JSON != V8 WASM JSON!");
     }
+
+    #[test]
+    fn test_22_seeded_hash_index_and_maps() {
+        use crate::util::{siphash13, ByteIndex, FastByteMap, FastI64Map};
+
+        // Distinct keys produce distinct SipHash-1-3 digests for the same message
+        let h_a = siphash13(0x0706_0504_0302_0100, 0x0f0e_0d0c_0b0a_0908, b"collision-probe");
+        let h_b = siphash13(0x1111_2222_3333_4444, 0x5555_6666_7777_8888, b"collision-probe");
+        assert_ne!(h_a, h_b);
+
+        // Two ByteIndex instances draw independent random seeds
+        let idx1 = ByteIndex::new();
+        let idx2 = ByteIndex::new();
+        assert_ne!(
+            idx1.hash_key(b"latency_ms"),
+            idx2.hash_key(b"latency_ms"),
+            "ByteIndex instances must use per-instance random seeds"
+        );
+
+        // Exercise insertions, lookups, updates, and multiple resizes
+        let mut map: FastByteMap<u64> = FastByteMap::new();
+        assert!(map.is_empty());
+        for i in 0..200u64 {
+            let key = format!("field_{i:04}");
+            *map.get_or_insert_with(key.as_bytes(), || 0) += i + 1;
+        }
+        assert_eq!(map.len(), 200);
+        for i in 0..200u64 {
+            let key = format!("field_{i:04}");
+            let pos = map.get_index(key.as_bytes()).expect("key must exist");
+            assert_eq!(map.vals[pos], i + 1);
+            // Insertion order is preserved deterministically regardless of hash seed
+            assert_eq!(map.index.keys[pos], key.as_bytes());
+        }
+        assert!(map.get_index(b"nonexistent").is_none());
+
+        // Exercise seeded FastI64Map across resizes and negative timestamps
+        let mut imap: FastI64Map<u64> = FastI64Map::new();
+        for k in -50i64..150i64 {
+            *imap.get_or_insert_with(k * 60, || 0) += 1;
+        }
+        assert_eq!(imap.keys.len(), 200);
+        assert_eq!(*imap.get_or_insert_with(-600, || 99), 1);
+        assert_eq!(*imap.get_or_insert_with(6000, || 99), 1);
+    }
+
+    #[test]
+    fn test_23_parse_where_quoted_string_unescaping() {
+        // Double-quoted escaped quotes, backslashes, newlines, tabs, CR, and Unicode surrogates
+        let c1 = parse_where(r#"meta.note == "say \"hi\" ok""#).unwrap();
+        assert_eq!(c1.rhs, r#"say "hi" ok"#);
+
+        let c2 = parse_where(r#"path == "C:\\Users\\dee\\""#).unwrap();
+        assert_eq!(c2.rhs, r#"C:\Users\dee\"#);
+
+        let c3 = parse_where(r#"msg == "line1\nline2\tcol\r""#).unwrap();
+        assert_eq!(c3.rhs, "line1\nline2\tcol\r");
+
+        // Single-quoted escapes
+        let c4 = parse_where(r#"msg == 'it\'s a \\test\n'"#).unwrap();
+        assert_eq!(c4.rhs, "it's a \\test\n");
+
+        // Unicode escapes & surrogate pairs inside --where
+        let c5 = parse_where(r#"msg == "hi \u0041 \uD83D\uDE80""#).unwrap();
+        assert_eq!(c5.rhs, "hi A 🚀");
+
+        // Empty quoted string & numeric quoted string
+        let c6 = parse_where(r#"msg == """#).unwrap();
+        assert_eq!(c6.rhs, "");
+        assert!(c6.rhs_num.is_none());
+
+        let c7 = parse_where(r#"status == "200""#).unwrap();
+        assert_eq!(c7.rhs, "200");
+        assert_eq!(c7.rhs_num, Some(200.0));
+
+        // End-to-end filter match against escaped JSON values
+        let data = concat!(
+            "{\"id\":1,\"meta\":{\"note\":\"say \\\"hi\\\" ok\"},\"body\":\"line1\\nline2\",\"path\":\"C:\\\\a\\\\b\\\\\"}\n",
+            "{\"id\":2,\"meta\":{\"note\":\"other\"},\"body\":\"plain\",\"path\":\"/tmp\"}\n"
+        )
+        .as_bytes();
+
+        for expr in [
+            r#"meta.note == "say \"hi\" ok""#,
+            r#"meta.note contains "\"hi\"""#,
+            r#"body == "line1\nline2""#,
+            r#"path == "C:\\a\\b\\""#,
+        ] {
+            let cfg = FilterConfig {
+                wheres: vec![parse_where(expr).unwrap()],
+                select: vec![],
+                format: FilterFormat::Ndjson,
+                limit: 0,
+            };
+            let rep = run_filter(data, &cfg, 1);
+            assert_eq!(rep.matched_lines, 1, "expected 1 match for {expr}");
+            assert!(rep.output.contains("\"id\":1"), "wrong row matched for {expr}");
+        }
+
+        // Malformed quoted --where values fail cleanly
+        for bad in [
+            r#"msg == "unterminated"#,
+            r#"msg == "escaped quote at end\""#,
+            r#"msg == 'unterminated\'"#,
+            r#"msg == "ok" trailing"#,
+            r#"msg == "bad \q escape""#,
+            r#"msg == "lone \uD83D""#,
+            r#"msg == "lone \uDE00""#,
+            r#"msg == "short \u12""#,
+        ] {
+            assert!(parse_where(bad).is_err(), "expected error for: {bad}");
+        }
+    }
 }
